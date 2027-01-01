@@ -1,10 +1,5 @@
 """Turns evidence into versioned facts. Pure: same evidence, markers, and day, same records.
 
-Each key is replayed in date order into a `KeyState`: what the bank shows, what the user says
-holds now, what the user says is coming, and the closed versions. Then `settle` compares the
-bank with the user once. Moving the day forward only adds steps to the replay, so a version
-that existed yesterday still exists today.
-
 R1  Agreement adds a source to the version it agrees with, and no record.
 R2  A new amount in the bank closes the old version the day before it starts.
 R3  A claim about a later day is scheduled. What holds now stays open.
@@ -13,6 +8,11 @@ R5  The user ended it and a payment came more than a week later: conflict.
 R6  The user describes now and the bank shows something else: conflict.
 R7  The user announced a change: it holds unless a payment on or after that day shows otherwise.
 R8  The bank shows nothing: the user's latest word is the fact.
+
+To trace one key, such as a card the user closed while payments go on:
+1. `_versions` takes the key's evidence, oldest first, and builds the records at the end.
+2. `KeyState.add` files each item under what the bank shows, what the user says now, or what is planned.
+3. `_bank_disagrees` decides whether the last payment came late enough to contradict the user.
 """
 
 import re
@@ -20,7 +20,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from memory_layer.markers import is_forgotten
+from memory_layer.markers import covers
 from memory_layer.models import Evidence, FactType, Family, Marker, MemoryRecord, Op, Status, Value
 from memory_layer.naming import split_key
 
@@ -38,29 +38,35 @@ def project(evidence: list[Evidence], markers: list[Marker], as_of: datetime) ->
     """Every version of every fact one user's evidence supports at `as_of`, minus forgotten topics."""
     by_key: defaultdict[str, list[Evidence]] = defaultdict(list)
     for item in evidence:
-        if item.recorded_at <= as_of and not any(is_forgotten(item.key, m.user_id, [m]) for m in markers):
+        if item.recorded_at <= as_of and not any(covers(m, item.key) for m in markers):
             by_key[item.key].append(item)
-    records = [record for items in by_key.values() for record in _replay(items, as_of.date())]
+    records: list[MemoryRecord] = []
+    for items in by_key.values():
+        records += _versions(items, as_of.date())
     records += _money_left(records, markers)
     return sorted(records, key=lambda r: (r.key, r.valid_from or date.min, r.status, str(r.value)))
 
 
-def _replay(items: list[Evidence], today: date) -> list[MemoryRecord]:
+def _versions(items: list[Evidence], today: date) -> list[MemoryRecord]:
+    """Replays one key in date order, then compares the bank with the user once."""
     state = KeyState()
     for item in sorted(items, key=_replay_order):
-        if item.origin is FactType.STATED:
-            state.hear(item)
-        elif item.op is Op.END:
-            state.lapse(item)
-        else:
-            state.see(item)
-    return state.settle(today)
+        state.start_plan_if_due(_day(item))
+        state.add(item)
+    state.start_plan_if_due(today)
 
-
-def _replay_order(item: Evidence) -> tuple[date, bool, datetime, tuple[str, ...]]:
-    """Claims count from when they were said, bank evidence from when it starts. Same day: bank first."""
-    stated = item.origin is FactType.STATED
-    return (_said_on(item) if stated else item.effective_from, stated, item.recorded_at, item.source)
+    bank, claim = state.bank, state.claim
+    live: list[MemoryRecord] = []
+    if bank and claim and _bank_disagrees(claim, bank):  # R5, R6, R7
+        live = [_record(bank, Status.CONFLICT), _record(claim, Status.CONFLICT)]
+    elif claim:  # R4, R7, R8
+        state.close(bank, claim)
+        live = [_record(claim, Status.CANCELLED if claim.op is Op.END else Status.CURRENT)]
+    elif bank:
+        live = [_record(bank, Status.CURRENT)]
+    if state.plan:  # R3
+        live.append(_record(state.plan, Status.SCHEDULED))
+    return state.past + live
 
 
 @dataclass
@@ -68,77 +74,61 @@ class KeyState:
     """One key partway through its replay."""
 
     bank: Evidence | None = None
-    now: Evidence | None = None
-    """The user's word about today, held only while the bank does not already say the same."""
-    coming: Evidence | None = None
+    """The latest run of equal payments."""
+    claim: Evidence | None = None
+    """The user's word about now. None when the bank already says the same."""
+    plan: Evidence | None = None
+    """The user's word about a later day."""
     past: list[MemoryRecord] = field(default_factory=list)
 
-    def see(self, run: Evidence) -> None:
-        """A run of equal payments starts (R2). It may confirm what the user already said (R1)."""
-        self._reach(run.effective_from)
-        self._close(self.bank, run)
-        self.bank = run
-        if self.now and _same_value(self.now, run):
-            claim, self.now = self.now, None
-            self._take_effect(claim)
-        if self.coming and _same_value(self.coming, run):
-            self._bring_forward(self.coming)
+    def add(self, item: Evidence) -> None:
+        stated = item.origin is FactType.STATED
+        if stated and _is_ahead(item):  # R3, and a claim about a later day is a change however it was worded
+            self.plan = self.replace(self.plan, item.model_copy(update={"changed": True}))
 
-    def hear(self, claim: Evidence) -> None:
-        self._reach(_said_on(claim))
-        if _is_ahead(claim):  # R3, and a claim about a later day is a change however it was worded
-            self.coming = self._follow(self.coming, claim.model_copy(update={"changed": True}))
-            return
-        if claim.op is Op.END:
-            self._close(self.coming, claim)
-            self.coming = None
-        self._take_effect(claim)
+        elif stated:
+            if item.op is Op.END:  # a planned change cannot happen any more
+                self.close(self.plan, item)
+                self.plan = None
+            self.believe(item)
 
-    def lapse(self, guess: Evidence) -> None:
-        """Payments stopped without a word. Only a guess, so an end the user stated wins."""
-        self._reach(guess.effective_from)
-        if not any(claim and claim.op is Op.END for claim in (self.now, self.coming)):
-            self.now = self._follow(self.now, guess)
+        elif item.op is Op.END:  # payments stopped without a word: only a guess, so an end the user stated wins
+            if not any(word and word.op is Op.END for word in (self.claim, self.plan)):
+                self.believe(item)
 
-    def settle(self, today: date) -> list[MemoryRecord]:
-        """The one place where the bank and the user are compared."""
-        self._reach(today)
-        bank, now, live = self.bank, self.now, []
-        if bank and now and _bank_disagrees(now, bank):  # R5, R6, R7
-            live = [_record(side, Status.CONFLICT) for side in (bank, now)]
-        elif now:  # R4, R7, R8
-            self._close(bank, now)
-            live = [_record(now, Status.CANCELLED if now.op is Op.END else Status.CURRENT)]
-        elif bank:
-            live = [_record(bank, Status.CURRENT)]
-        if self.coming:  # R3
-            live.append(_record(self.coming, Status.SCHEDULED))
-        return self.past + live
+        else:  # R2: a run of equal payments starts
+            self.close(self.bank, item)
+            self.bank = item
+            if self.claim and _same_value(self.claim, item):  # R1: the bank now shows what the user said
+                self.bank = _support(item, self.claim)
+                self.claim = None
+            if self.plan and _same_value(self.plan, item):  # the change came early
+                self.believe(self.plan)
+                self.plan = None
 
-    def _reach(self, day: date) -> None:
-        if self.coming and self.coming.effective_from <= day:
-            self._bring_forward(self.coming)
+    def start_plan_if_due(self, day: date) -> None:
+        if self.plan and self.plan.effective_from <= day:
+            self.believe(self.plan)
+            self.plan = None
 
-    def _bring_forward(self, claim: Evidence) -> None:
-        self.coming = None
-        self._take_effect(claim)
-
-    def _take_effect(self, claim: Evidence) -> None:
+    def believe(self, claim: Evidence) -> None:
+        """`claim` becomes the word about now, or only a source when the bank already says the same."""
         if self.bank and _same_value(claim, self.bank):  # R1, which also settles an earlier disagreement
             self.bank = _support(self.bank, claim)
-            self._close(self.now, claim)
-            self.now = None
+            self.close(self.claim, claim)
+            self.claim = None
         else:
-            self.now = self._follow(self.now, claim)
+            self.claim = self.replace(self.claim, claim)
 
-    def _follow(self, old: Evidence | None, new: Evidence) -> Evidence:
+    def replace(self, old: Evidence | None, new: Evidence) -> Evidence:
         """What stands once `new` is said after `old`: `old` with one more source, or `new`."""
-        if old and _repeats(old, new, self.bank):
+        if old and _repeats(old, new, self.bank):  # R1
             return new if old.origin is FactType.INFERRED else _support(old, new)
-        self._close(old, new)
+        self.close(old, new)
         return new
 
-    def _close(self, old: Evidence | None, by: Evidence) -> None:
+    def close(self, old: Evidence | None, by: Evidence) -> None:
+        """An end closes `old` on its own day. A new value closes it the day before."""
         if old:
             last_day = by.effective_from if by.op is Op.END else by.effective_from - timedelta(days=1)
             # A plan replaced before it began would otherwise end before it starts.
@@ -156,16 +146,16 @@ def _bank_disagrees(claim: Evidence, bank: Evidence) -> bool:
 
 
 def _repeats(old: Evidence, new: Evidence, bank: Evidence | None) -> bool:
-    """True when `new` only says `old` again.
-
-    A new date for the same change is news if the change is still ahead (it was moved), or if
-    the bank proved the first date wrong (the user closed the card again, this time for real).
-    """
+    """True when `new` only says `old` again."""
     if not _same_value(old, new) or new.due not in (None, old.due):
         return False
-    redated = (new.changed or new.op is Op.END) and new.effective_from != old.effective_from
+    is_change = new.changed or new.op is Op.END
+    if not is_change or new.effective_from == old.effective_from:
+        return True
+    # The same change with a new date is news if it is still ahead (it was moved), or if the bank
+    # proved the first date wrong (the user closed the card again, this time for real).
     proved_wrong = bank is not None and _bank_disagrees(old, bank)
-    return not (redated and (_is_ahead(new) or proved_wrong))
+    return not _is_ahead(new) and not proved_wrong
 
 
 def _same_value(a: Evidence, b: Evidence) -> bool:
@@ -174,9 +164,13 @@ def _same_value(a: Evidence, b: Evidence) -> bool:
         return False
     x, y = _value(a), _value(b)
     if isinstance(x, str) or isinstance(y, str):
-        left, right = (set(re.findall(r"[^\W_]+", str(v).lower())) for v in (x, y))
-        return left <= right or right <= left
+        x_words, y_words = _words(x), _words(y)
+        return x_words <= y_words or y_words <= x_words
     return abs(x - y) <= AMOUNT_TOLERANCE * max(abs(x), abs(y))
+
+
+def _words(value: Value) -> set[str]:
+    return set(re.findall(r"[^\W_]+", str(value).lower()))
 
 
 def _value(item: Evidence) -> Value:
@@ -187,15 +181,22 @@ def _value(item: Evidence) -> Value:
     return item.value
 
 
-def _said_on(claim: Evidence) -> date:
-    return claim.recorded_at.date()
-
-
 def _is_ahead(claim: Evidence) -> bool:
-    return claim.effective_from > _said_on(claim)
+    return claim.effective_from > claim.recorded_at.date()
+
+
+def _day(item: Evidence) -> date:
+    """Claims count from when they were said, bank evidence from when it starts."""
+    return item.recorded_at.date() if item.origin is FactType.STATED else item.effective_from
+
+
+def _replay_order(item: Evidence) -> tuple[date, bool, datetime, tuple[str, ...]]:
+    """Oldest first. On the same day the bank goes before the user."""
+    return (_day(item), item.origin is FactType.STATED, item.recorded_at, item.source)
 
 
 def _support(version: Evidence, by: Evidence) -> Evidence:
+    """R1: the same version, with one more source and a little more confidence."""
     return version.model_copy(
         update={
             "source": tuple(dict.fromkeys(version.source + by.source)),
@@ -223,8 +224,10 @@ def _money_left(records: list[MemoryRecord], markers: list[Marker]) -> list[Memo
 
     A figure that left out a forgotten EMI would be wrong, and one that kept it would give it away.
     """
+    if any(MONEY_LEFT_INPUTS & set(m.families) for m in markers):
+        return []
     inputs = [r for r in records if split_key(r.key)[0] in MONEY_LEFT_INPUTS]
-    if any(MONEY_LEFT_INPUTS & set(m.families) for m in markers) or any(r.status is Status.CONFLICT for r in inputs):
+    if any(r.status is Status.CONFLICT for r in inputs):
         return []
     current = [r for r in inputs if r.status is Status.CURRENT]
     amounts = {r.key: r.value for r in current if isinstance(r.value, int | float)}

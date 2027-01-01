@@ -16,17 +16,14 @@ _FAMILY_OF = {
 }
 
 
-def covers(marker: Marker, user_id: str, family: Family, subject: str) -> bool:
-    return (
-        marker.user_id == user_id
-        and family in marker.families
-        and marker.subject_hash in (None, subject_hash(user_id, subject))
-    )
+def covers(marker: Marker, key: str) -> bool:
+    """For a key of the marker's own user."""
+    family, subject = split_key(key)
+    return family in marker.families and marker.subject_hash in (None, subject_hash(marker.user_id, subject))
 
 
 def is_forgotten(key: str, user_id: str, markers: Sequence[Marker]) -> bool:
-    family, subject = split_key(key)
-    return any(covers(m, user_id, family, subject) for m in markers)
+    return any(m.user_id == user_id and covers(m, key) for m in markers)
 
 
 def hides(txn: Transaction, markers: Sequence[Marker]) -> bool:
@@ -35,6 +32,8 @@ def hides(txn: Transaction, markers: Sequence[Marker]) -> bool:
     A row does not say which of two loans from one lender it pays. When either is forgotten, both
     are hidden: showing too little is the safer mistake.
     """
-    family = _FAMILY_OF.get(txn.category) if txn.category else None
-    subjects = [txn.payee, *(f"{txn.payee}_{n}" for n in range(2, _MOST_LOANS_PER_LENDER + 1))]
-    return family is not None and any(covers(m, txn.user_id, family, s) for m in markers for s in subjects)
+    if txn.category is None or txn.category not in _FAMILY_OF:
+        return False
+    key = f"{_FAMILY_OF[txn.category]}:{txn.payee}"
+    keys = [key, *(f"{key}_{n}" for n in range(2, _MOST_LOANS_PER_LENDER + 1))]
+    return any(is_forgotten(k, txn.user_id, markers) for k in keys)
