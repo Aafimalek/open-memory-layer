@@ -130,9 +130,14 @@ uv run python -m eval.score --seeds 101 102 103            # the model in .env
 | | Categories | Precision | Recall | Stale | Leaks | Not forgotten | Probes | Largest context |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Code alone (oracle, 20 seeds) | 100% | 100% | 100% | 0 | 0 | 0 | 100% | under 1,330 tokens |
-| With a real model | not run yet | | | | | | | |
+| `gpt-6-luna`, first try on one new seed | 100% | 100% | 97.9% | 0 | 0 | 0 | 95.8% | 1,316 tokens |
+| `gpt-6-luna`, final code on six new seeds (501 to 506) | 100% | 100% | 100% | 0 | 0 | 0 | 100% | 1,365 tokens |
 
-Read the first row with care. It shows that the code is right when the model is right. The same author wrote the generator and the system, so it cannot show how the system copes with phrasing that neither expects. The context figure counts the whole call: rules, facts, results, question, and answer schema.
+I tuned the prompts on other seeds and scored 501 to 506 once, with the final code. Read these numbers with care. The same author wrote the generator and the system, so they cannot show how the system copes with phrasing that neither expects. Between the first try and the last row, new seeds and the real replies showed about a dozen faults. The worst one forgot a second loan when the user said "the EMI amount too". Each fault has a fix, and most have a test.
+
+The context figure counts the whole call: rules, facts, results, question, and answer schema.
+
+On the five sample users I checked every probe answer against the computed figures. A full run took 3 to 7 minutes. I estimate its cost at about ₹10.
 
 ## Known failures and assumptions
 
@@ -142,6 +147,8 @@ Read the first row with care. It shows that the code is right when the model is 
 - **"Spend" has two readings.** Top categories are listed with and without EMIs, investments, and card payments.
 - **A final settlement is `other`.** Calling it `salary` would overstate monthly income.
 - **Two loans from one lender** cannot be told apart in bank rows. Forgetting one hides both in answers.
+- **A service nobody knows** can be labelled `other` by the model, as happened with "KUKU AUTOPAY" in one seed. It then gives no subscription fact.
+- **Wording can change between runs.** Forgetting a topic also deletes cached replies that mention it, so those are asked again. The memory stays identical.
 - **Yearly plans give no fact.** Reading one as monthly would multiply it by twelve, so they are skipped.
 - **Rent without the word RENT** is found only when the model recognises the payee as a landlord.
 - **"Delete all my data"** is not supported. The assistant asks which topic to forget.
