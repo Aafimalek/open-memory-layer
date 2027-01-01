@@ -108,7 +108,7 @@ class KeyState:
             live = [_record(side, Status.CONFLICT) for side in (bank, now)]
         elif now:  # R4, R7, R8
             self._close(bank, now)
-            live = [_record(now, _standing(now, today))]
+            live = [_record(now, Status.CANCELLED if now.op is Op.END else Status.CURRENT)]
         elif bank:
             live = [_record(bank, Status.CURRENT)]
         if self.coming:  # R3
@@ -202,13 +202,6 @@ def _support(version: Evidence, by: Evidence) -> Evidence:
             "confidence": min(MAX_CONFIDENCE, round(version.confidence + AGREEMENT_BONUS, 2)),
         }
     )
-
-
-def _standing(claim: Evidence, today: date) -> Status:
-    if claim.op is Op.END:
-        return Status.CANCELLED
-    awaited = split_key(claim.key)[0] is Family.EXPECTED_INCOME and claim.due is not None and claim.due >= today
-    return Status.SCHEDULED if awaited else Status.CURRENT
 
 
 def _record(item: Evidence, status: Status, valid_to: date | None = None) -> MemoryRecord:

@@ -27,6 +27,8 @@ _QUOTE_WORDS = 6
 _NAMES = frozenset({Family.EMPLOYER, Family.LOCATION_CITY, Family.HOME_LOAN_PAYER})
 _FREE_TEXT = frozenset({Family.OTHER, Family.PREFERENCE, Family.PLAN})
 _DATED = frozenset({Family.GOAL, Family.PLAN, Family.EXPECTED_INCOME})
+_HOLDS_NOW = frozenset({Family.GOAL, Family.PLAN})
+"""The user has the goal today, even though it falls due later. Expected income starts on its day."""
 _WITHOUT_AMOUNT = {
     Family.GOAL: "amount not set",
     Family.EXPECTED_INCOME: "amount not set",
@@ -86,7 +88,7 @@ def _accept(draft: DraftClaim, turn: Turn, markers: Sequence[Marker], said: Sequ
         op=draft.op,
         value=value,
         origin=FactType.STATED,
-        effective_from=turn.ts.date() if dated or day is None else day,
+        effective_from=turn.ts.date() if day is None or draft.family in _HOLDS_NOW else day,
         recorded_at=turn.ts,
         source=(turn.ref,),
         confidence=STATED_CONFIDENCE,
