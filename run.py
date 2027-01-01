@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 from memory_layer.export import problems, write_exports
 from memory_layer.ledger import Store
-from memory_layer.llm import CachedLLM, from_env
+from memory_layer.llm import CachedLLM, LLMError, from_env
+from memory_layer.models import Reply
 from memory_layer.replay import Run, replay
 
 
@@ -29,6 +30,11 @@ def main() -> int:
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
+    try:
+        model.complete("Answer with the word ok.", "Are you there?", Reply)
+    except LLMError as error:
+        print(f"The model is not usable, so nothing was changed. {error}", file=sys.stderr)
+        return 2
     llm = CachedLLM(model, args.state / "llm_cache.db", model.cache_name)
     store = Store(args.state / "memory.db")
     if args.fresh:
@@ -41,7 +47,9 @@ def main() -> int:
     found = problems(args.export, args.data)
     for problem in found[:20]:
         print(f"problem: {problem}", file=sys.stderr)
-    return 1 if found else 0
+    if llm.failures:
+        print(f"problem: {llm.failures} model calls failed. Run again to fill the gaps.", file=sys.stderr)
+    return 1 if found or llm.failures else 0
 
 
 def summary(run: Run, model: str, seconds: float) -> str:

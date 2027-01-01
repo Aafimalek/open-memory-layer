@@ -6,8 +6,9 @@ from collections.abc import Iterable, Sequence
 from functools import lru_cache
 
 import tiktoken
+from pydantic import BaseModel
 
-from memory_layer.llm import turn_block
+from memory_layer.llm import schema_note, turn_block
 from memory_layer.money import numbers_in
 
 LIMIT = 1_400
@@ -33,18 +34,24 @@ def count_tokens(text: str) -> int:
 
 
 def fit(
-    system: str, today: str, sections: Sequence[tuple[str, Sequence[str]]], earlier: Sequence[str], text: str
+    system: str,
+    schema: type[BaseModel],
+    today: str,
+    sections: Sequence[tuple[str, Sequence[str]]],
+    earlier: Sequence[str],
+    text: str,
 ) -> tuple[str, int]:
-    """The user prompt and the token count of the whole call, never above `LIMIT`.
+    """The user prompt and the token count of the whole call, answer schema included, never above `LIMIT`.
 
     `sections` come most important first, and so do the lines in each. When space runs out the
     oldest chat turns go first, then lines from the end of the last section.
     """
     kept = [(title, list(lines)) for title, lines in sections]
     turns = [" ".join(t.split())[:200] for t in earlier]
+    fixed = count_tokens(f"{system}" + schema_note(schema))
     while True:
         prompt = _render(today, kept, turns, text)
-        size = count_tokens(f"{system}\n{prompt}")
+        size = fixed + count_tokens(prompt)
         if size <= LIMIT:
             return prompt, size
         if turns:

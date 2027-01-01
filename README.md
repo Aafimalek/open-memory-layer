@@ -12,7 +12,7 @@ cp .env.example .env    # then add your key
 uv run python run.py
 ```
 
-The last command categorises the transactions, replays the chats in time order, answers the probes, and writes four files to `export/`. A second run uses cached model replies and ends in the same memory.
+The last command categorises the transactions, replays the chats in time order, answers the probes, and writes four files to `export/`. A second run reuses cached model replies, costs little, and ends in the same memory.
 
 | Option | Use |
 | --- | --- |
@@ -48,7 +48,7 @@ flowchart LR
 
 The cost is that a bank row that arrives late can change past versions. At scale I would save a snapshot per user and rebuild only the keys that new evidence touches.
 
-**The model never does arithmetic.** It picks from 14 query functions and words the result. Code then checks that every number in the reply exists in the findings. After two failed checks, or when the model is down, the user sees the computed sentences instead.
+**The model never does arithmetic.** It picks from 14 query functions and words the result. Code then checks that every number in the reply exists in the findings. A number that only the user mentioned does not count, so "my rent is 30k, right?" cannot be waved through. After two failed checks, or when the model is down, the user sees the computed sentences instead.
 
 **Time is a parameter.** Every read takes `as_of`. A chat turn sees only rows dated on or before that day and memory written before that turn.
 
@@ -105,7 +105,9 @@ Deleting needs two signals: the model reads the message as a forget request, and
 2. It adds a marker that survives later runs. The marker holds a hash of the payee, not the name.
 3. It rebuilds memory, so observed and derived facts on the topic are gone.
 
-Later answers leave the topic out and say so. Balances still include those payments, because the balance is a fact about the account.
+Later answers leave the topic out and say so. Averages leave it out too, because income minus spending would otherwise give the amount away. Balances still include those payments, because the balance is a fact about the account.
+
+Markers apply to the whole replay, not only from the day of the request. On a second run, questions asked before the request are also answered without the topic. The alternative would rebuild a topic that the user has already asked us to forget.
 
 Limits you should know:
 
@@ -124,10 +126,10 @@ uv run python -m eval.score --seeds 101 102 103            # the model in .env
 
 | | Categories | Precision | Recall | Stale | Leaks | Not forgotten | Probes | Largest context |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Code alone (oracle, 18 seeds) | 100% | 100% | 100% | 0 | 0 | 0 | 100% | under 920 tokens |
+| Code alone (oracle, 20 seeds) | 100% | 100% | 100% | 0 | 0 | 0 | 100% | under 1,330 tokens |
 | With a real model | not run yet | | | | | | | |
 
-Read the first row with care. It shows that the code is right when the model is right. The same author wrote the generator and the system, so it cannot show how the system copes with phrasing that neither expects.
+Read the first row with care. It shows that the code is right when the model is right. The same author wrote the generator and the system, so it cannot show how the system copes with phrasing that neither expects. The context figure counts the whole call: rules, facts, results, question, and answer schema.
 
 ## Known failures and assumptions
 
@@ -137,6 +139,9 @@ Read the first row with care. It shows that the code is right when the model is 
 - **"Spend" has two readings.** Top categories are listed with and without EMIs, investments, and card payments.
 - **A final settlement is `other`.** Calling it `salary` would overstate monthly income.
 - **Two loans from one lender** cannot be told apart in bank rows. Forgetting one hides both in answers.
+- **Yearly plans give no fact.** Reading one as monthly would multiply it by twelve, so they are skipped.
+- **Rent without the word RENT** is found only when the model recognises the payee as a landlord.
+- **"Delete all my data"** is not supported. The assistant asks which topic to forget.
 - **Numbers in words**, such as "nine EMIs left", are not stored.
 - **A forgotten topic stays forgotten**, even if the user mentions it again later.
 
