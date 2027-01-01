@@ -27,7 +27,7 @@ _FAMILY_WORDS = {Family.EMI: "EMI", Family.SIP: "SIP"}
 _SHORT_FORMS = {"FNF": "FULL FINAL SETTLEMENT", "SAL": "SALARY", "PL": "PERSONAL LOAN", "HL": "HOME LOAN"}
 _MONEY_WORDS = (
     "TRANSACTION TRANSACTIONS TRANSFERS PAYMENTS RUPEE RUPEES RS INR ACCOUNT MONEY SPEND SPENT SPENDING "
-    "PAID BILL BILLS ANY ALL OR AT IS WAS"
+    "PAID BILL BILLS ANY ALL OR AT IS WAS CURRENT MONTHLY"
 )
 _FILLER = RAILS | MONTHS | PHRASE_STOPWORDS | frozenset(_MONEY_WORDS.split())
 
@@ -43,6 +43,11 @@ def read_key(key: str) -> tuple[Family | None, str]:
     head, _, subject = key.strip().partition(":")
     slug = head.strip().lower().replace(" ", "_")
     return (Family(slug), subject.strip()) if slug in Family else (None, key.strip())
+
+
+def quoted(text: str) -> str:
+    """Search text as it may appear in a sentence. Text that gives orders is not repeated."""
+    return "that" if looks_like_instruction(text) else f'"{text.replace("_", " ").strip()[:40]}"'
 
 
 def words_in(text: str) -> set[str]:
@@ -107,13 +112,14 @@ def _by_text(ledger: Ledger, text: str, category: Category | None) -> Selection:
     words = search_words(text)
     if not words:
         return _whole(category)
-    quoted = "that" if looks_like_instruction(text) else f'"{text.replace("_", " ").strip()[:40]}"'
     rows, exact = _closest(ledger.rows(), words)
     if not rows and category:
-        return replace(_whole(category), note=f"No payment mentions {quoted}.")
+        return replace(_whole(category), note=f"No payment mentions {quoted(text)}.")
     rows = [r for r in rows if r.category is category] or rows
-    note = None if exact or not rows else f"No payment matches all of {quoted}, so this uses the closest ones."
-    return Selection(f"payments matching {quoted}", txn_ids=tuple(r.txn_id for r in rows), by_text=True, note=note)
+    note = None if exact or not rows else f"No payment matches all of {quoted(text)}, so this uses the closest ones."
+    return Selection(
+        f"payments matching {quoted(text)}", txn_ids=tuple(r.txn_id for r in rows), by_text=True, note=note
+    )
 
 
 def _closest(rows: Sequence[Transaction], words: set[str]) -> tuple[list[Transaction], bool]:

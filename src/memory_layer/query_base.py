@@ -141,10 +141,14 @@ def window(ledger: Ledger, spec: PeriodSpec | None) -> Window:
     running = period.cut_short or (open_ended and period.end < month_end(period.end))
     text = _days_text(start, month_end(period.end) if running else period.end)
     if running:
-        text += f" (up to {day_text(period.end)}, the month is not over)"
+        text += _so_far(period.end)
     if period.start < opening:
         text += f" (your bank data starts on {day_text(opening)})"
     return Window(start, period.end, text)
+
+
+def _so_far(day: date) -> str:
+    return f" (up to {day_text(day)}, the month is not over)"
 
 
 def _days_text(start: date, end: date) -> str:
@@ -161,8 +165,11 @@ def complete_months(ledger: Ledger, spec: PeriodSpec | None) -> list[date]:
     return window(ledger, spec).complete_months() or window(ledger, None).complete_months()
 
 
-def over_months(months: Sequence[date]) -> Window:
-    return Window(months[0], month_end(months[-1]), _days_text(months[0], month_end(months[-1])))
+def over_months(months: Sequence[date], as_of: date = date.max) -> Window:
+    """Whole months, where the last one may still be running on `as_of`."""
+    end = month_end(months[-1])
+    text = _days_text(months[0], end)
+    return Window(months[0], min(end, as_of), text + (_so_far(as_of) if as_of < end else ""))
 
 
 # --- SQL
@@ -254,6 +261,13 @@ def balance_at(ledger: Ledger, day: date) -> tuple[int, date] | None:
         (ledger.user_id, min(day, ledger.as_of).isoformat()),
     ).fetchone()
     return (row["balance_paise"], date.fromisoformat(row["date"])) if row else None
+
+
+def net_flow(ledger: Ledger, days: Window) -> int:
+    """Money in minus money out in paise. Like a balance, this counts every row."""
+    signed = "SUM(CASE direction WHEN 'credit' THEN amount_paise ELSE -amount_paise END)"
+    where, args = _where(ledger, Selection(), days)
+    return ledger.store.db.execute(f"SELECT COALESCE({signed}, 0) FROM transactions WHERE {where}", args).fetchone()[0]
 
 
 def answer_from(
