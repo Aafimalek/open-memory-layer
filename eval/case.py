@@ -202,11 +202,23 @@ class Case:
     def rent(self, stream: Stream, status: Status = Status.CURRENT) -> None:
         self._repeat(Family.RENT_AMOUNT, Category.RENT, stream, pools.RENT_WORDS, status)
 
+    def loan(self, stream: Stream, kind: str, status: Status | None = Status.CURRENT) -> None:
+        self._repeat(Family.EMI, Category.EMI, stream, pools.LOAN_WORDS[kind], status)
+
     def sip(self, stream: Stream) -> None:
         self._repeat(Family.SIP, Category.INVESTMENT, stream, pools.SIP_WORDS, Status.CURRENT)
 
     def subscription(self, stream: Stream, status: Status = Status.CURRENT) -> None:
-        self._repeat(Family.SUBSCRIPTION, Category.SUBSCRIPTION, stream, pools.SERVICE_WORDS, status)
+        wordings = pools.GYM_WORDS if stream.payee in pools.GYMS else pools.SERVICE_WORDS
+        self._repeat(Family.SUBSCRIPTION, Category.SUBSCRIPTION, stream, wordings, status)
+
+    def card(self, card: str, day: int, months: Sequence[int] = MONTHS, status: Status = Status.CURRENT) -> None:
+        """Bills differ every month, so the fact is only that the card is in use."""
+        wordings = self._wordings(pools.CARD_WORDS)
+        for i, month in enumerate(months):
+            bill = self.deck.amount(2_000, 18_000, 1)
+            self.pay(date(YEAR, month, day), wordings[i % len(wordings)], card, bill, Category.CARD_PAYMENT)
+        self.fact(Family.CREDIT_CARD, card, "active", status)
 
     def _repeat(
         self, family: Family, category: Category, stream: Stream, pool: tuple[str, ...], status: Status | None
@@ -276,6 +288,13 @@ class Case:
     def spent(self, category: Category, *months: int) -> int:
         rows = self._seen(months or MONTHS)
         return sum(r.amount for r in rows if r.category == category and r.direction == "debit")
+
+    def largest_debit(self, month: int) -> int:
+        return max(r.amount for r in self._seen([month]) if r.direction == "debit")
+
+    def top_categories(self, month: int, n: int) -> list[Category]:
+        totals = Counter({c: self.spent(c, month) for c in Category})
+        return [c for c, _ in totals.most_common(n)]
 
     def closing(self, month: int) -> int:
         """The balance after the month's last visible row."""

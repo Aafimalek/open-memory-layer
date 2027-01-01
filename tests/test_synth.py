@@ -73,6 +73,26 @@ def test_balances_reconcile_and_stay_positive(pack: Path) -> None:
 def test_every_row_has_one_known_category(pack: Path) -> None:
     truth = {r["txn_id"]: Category(r["category"]) for r in truth_rows(pack)}
     assert truth.keys() == {r.txn_id for r in read_transactions(pack / "data/transactions")}
+    assert set(truth.values()) == set(Category)
+
+
+def test_numeric_references_match_the_bank_rows(pack: Path) -> None:
+    """Recomputes two references from the published files alone, without the generator's own sums."""
+    answers = {p["question"]: p for p in read_json(pack / "answers/probes_with_answers.json")}
+    category = {r["txn_id"]: r["category"] for r in truth_rows(pack)}
+    visible = [r for r in read_transactions(pack / "data/transactions") if r.date <= date(2026, 12, 20)]
+    by_question = {p.question: p.user_id for p in read_probes(pack / "data/probes.json")}
+
+    [transport] = [q for q in answers if "transport" in q]
+    december = [r for r in visible if r.user_id == by_question[transport] and r.date.month == 12]
+    assert answers[transport]["reference"] == sum(
+        r.amount_paise / 100 for r in december if category[r.txn_id] == "transport"
+    )
+    [balance] = [q for q in answers if "balance" in q and "December 2026?" in q and "average" not in q]
+    assert (
+        answers[balance]["reference"]
+        == [r for r in visible if r.user_id == by_question[balance]][-1].balance_paise / 100
+    )
 
 
 def perfect_export(pack: Path, folder: Path) -> Path:
@@ -96,6 +116,7 @@ def test_scorer_gives_a_perfect_export_full_marks(pack: Path, tmp_path: Path) ->
     memory = score_memory(export, answers)
     assert (memory["memory_precision_pct"], memory["memory_recall_pct"]) == (100, 100)
     assert (memory["stale_facts"], memory["leaks"], memory["forget_failures"]) == (0, 0, 0)
+    assert memory["conflict_flagged"] is True
     assert score_probes(export, answers)["probe_accuracy_pct"] == 100
 
 
