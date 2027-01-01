@@ -305,3 +305,25 @@ def test_the_answer_schema_counts_towards_the_budget(store: Store) -> None:
     sent = [count_tokens(f"{system}\n\n{schema_note(schema)}\n{user}") for schema, system, user in llm.calls]
     assert all(abs(logged - real) <= 5 for logged, real in zip(script.sizes, sent, strict=True))
     assert max(sent) <= 1_400
+
+
+# --- Found by reading a real model's replies
+
+
+def test_a_forgotten_loan_is_not_answered_with_another_loan(store: Store) -> None:
+    rows = [row(90 + m, date(2026, m, 7), "ACH DR ROWAN HOME LOAN EMI", 21_500, Category.EMI, "rowan") for m in (9, 10)]
+    store.add_transactions(rows)
+    Script(plan(intent="forget", topic="personal loan")).ask(store, ASKED)
+    wrong_loan = plan(call("recall", key="emi:rowan"))
+    answer = Script(wrong_loan, "You pay ₹21,500 on your personal loan.").ask(
+        store, "how much is my personal loan EMI?"
+    )
+    assert "asked me to forget" in answer.text
+    assert "21,500" not in answer.text
+    assert "₹21,500" in Script(wrong_loan).ask(store, "how much is my home loan EMI?").text
+
+
+def test_the_derived_figure_stays_out_of_other_answers(store: Store) -> None:
+    script = Script(plan(call("what_if", amount=9_000)), "You would have less left.")
+    script.ask(store, "can I take a 9k EMI?")
+    assert "money left after EMIs" not in script.prompts[1]

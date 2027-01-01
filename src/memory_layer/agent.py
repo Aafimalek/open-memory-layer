@@ -19,7 +19,7 @@ from memory_layer.money import rupees
 from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
-from memory_layer.query_base import FAMILY_CATEGORY, Ledger, search_words, words_in
+from memory_layer.query_base import FAMILY_CATEGORY, Ledger, forgot_text, search_words, words_in
 from memory_layer.query_recall import conflict_text, fact_text
 from memory_layer.safety import asks_to_forget, looks_like_instruction, recommends_investment, wants_investment_pick
 
@@ -27,6 +27,7 @@ LANGUAGE = "preference:language"
 MAX_CALLS = 3
 MAX_FACTS = 6
 MAX_EARLIER = 4
+LOAN_KINDS = {"PERSONAL", "HOME", "CAR", "EDUCATION", "GOLD"}
 
 # A reply must hold one phrase from each group that applies to it.
 SAYS_FORGOTTEN = ("forget", "forgot", "removed", "deleted")
@@ -91,7 +92,7 @@ class Agent:
         reply = None
         if language or not brief.fixed:
             markers = self.store.markers(user_id)  # read again, because this message may have added one
-            allowed = [said for said in recent if not _mentions_forgotten(said, markers)]
+            allowed = [said for said in recent if not _forgotten_topics(said, markers)]
             reply = self._word(brief, language or "English", ledger, text, allowed)
         return Answer(reply or " ".join(brief.lines), used_template=reply is None)
 
@@ -185,6 +186,8 @@ def _no_picks(ledger: Ledger) -> Brief:
 
 def _findings(ledger: Ledger, calls: Sequence[QueryCall], text: str) -> Brief:
     """Runs the calls and adds any disagreement about the topics in play, whether or not a call found it."""
+    if topics := _forgotten_topics(text, ledger.markers):  # the plan may point at another loan instead
+        return Brief([forgot_text(topics)], must_say=[SAYS_FORGOTTEN])
     lines = list(dict.fromkeys(line for call in calls for line in run(call, ledger).lines))
     must_say: list[tuple[str, ...]] = []
     for records in _in_play(ledger, calls, text, Status.CONFLICT):
@@ -195,6 +198,7 @@ def _findings(ledger: Ledger, calls: Sequence[QueryCall], text: str) -> Brief:
     if any("asked me to forget" in line for line in lines):
         must_say.append(SAYS_FORGOTTEN)
     related = _in_play(ledger, calls, text, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED)
+    related = [records for records in related if not records[-1].derived_from]  # a second figure for "what is left"
     facts = [fact_text(ledger, records, brief=True) for records in related[:MAX_FACTS]]
     return Brief(lines, [fact for fact in facts if fact not in " ".join(lines)], must_say)
 
@@ -223,14 +227,17 @@ def _call(fn: QueryName, text: str | None = None) -> QueryCall:
 # --- Forgetting
 
 
-def _mentions_forgotten(said: str, markers: Sequence[Marker]) -> bool:
-    """True when an earlier message would show the model a topic the user has since asked us to forget."""
+def _forgotten_topics(said: str, markers: Sequence[Marker]) -> list[str]:
+    """Labels of the forgotten topics a message names, by payee or by kind. "My home loan" is not "personal loan"."""
     words = words_in(said)
+    hashes = {subject_hash(marker.user_id, word.lower()) for marker in markers for word in words}
+    found = []
     for marker in markers:
-        hashes = {subject_hash(marker.user_id, word.lower()) for word in words}
-        if words_in(marker.label) <= words or marker.subject_hash in hashes:
-            return True
-    return False
+        label = words_in(marker.label)
+        names_other_kind = bool((words & LOAN_KINDS) - label)
+        if marker.subject_hash in hashes or (label <= words and not names_other_kind):
+            found.append(marker.label)
+    return list(dict.fromkeys(found))
 
 
 def _traces(records: Sequence[MemoryRecord], done: Sequence[ForgetResult]) -> set[str]:
