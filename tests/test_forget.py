@@ -1,11 +1,11 @@
 """Forgetting removes a topic everywhere, keeps it gone, and touches nothing else."""
 
 from datetime import date, datetime, time
-from functools import partial
 
 import pytest
 
 from memory_layer import forget as forgetting
+from memory_layer.forget import forget, refresh
 from memory_layer.ledger import Store
 from memory_layer.models import Category, Evidence, FactType, Op, Transaction, Value
 from memory_layer.naming import brand, make_key, split_key
@@ -101,8 +101,9 @@ def fill(store: Store) -> None:
             store.add_claims(user, [item.model_copy(update={"source": (f"{user}{number}#1",)})])
 
 
-refresh = partial(forgetting.refresh, observe=observe)
-forget = partial(forgetting.forget, observe=observe)
+@pytest.fixture(autouse=True)
+def simple_detector(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(forgetting, "observe", observe)
 
 
 @pytest.fixture
@@ -189,17 +190,15 @@ def test_topics_reach_the_right_facts(store: Store, topic: str, gone: set[str]) 
     assert before - keys(store) - {MONEY_LEFT} == gone
 
 
-def test_two_loans_from_one_lender_are_told_apart(store: Store) -> None:
+def test_two_loans_from_one_lender_are_told_apart(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
     def two_loans(seen: list[Transaction], as_of: date) -> list[Evidence]:
         found = {e.key: e for e in observe(seen, as_of)}
         car = found[PERSONAL].model_copy(update={"key": f"{PERSONAL}_2", "label": "car loan", "source": ()})
         return [*found.values(), car]
 
-    assert forgetting.forget(store, "P", "car loan", AT, observe=two_loans).keys == (
-        f"{PERSONAL}_2",
-        "plan:prepay_kestrel",
-    )
-    assert PERSONAL in {r.key for r in forgetting.refresh(store, "P", AT, observe=two_loans)}
+    monkeypatch.setattr(forgetting, "observe", two_loans)
+    assert forget(store, "P", "car loan", AT).keys == (f"{PERSONAL}_2", "plan:prepay_kestrel")
+    assert PERSONAL in {r.key for r in refresh(store, "P", AT)}
 
 
 def test_markers_hold_general_words_only(store: Store) -> None:
