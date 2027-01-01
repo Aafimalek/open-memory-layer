@@ -12,7 +12,8 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 
 from eval import pools
-from memory_layer.models import Category, Family, Status, Value
+from eval.drafts import CHAT
+from memory_layer.models import Category, DraftClaim, Family, Plan, Status, Value
 from memory_layer.naming import make_key
 
 YEAR = 2026
@@ -136,6 +137,14 @@ class Said:
 
 
 @dataclass(frozen=True, slots=True)
+class Perfect:
+    """What a perfect model returns for one text."""
+
+    plan: Plan
+    claims: tuple[DraftClaim, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Answer:
     """What a right answer must hold, in the scorer's terms."""
 
@@ -171,6 +180,7 @@ class Case:
     must_not_store: list[str] = field(default_factory=list)
     forgotten_keys: list[str] = field(default_factory=list)
     forgotten_terms: list[str] = field(default_factory=list)
+    perfect: list[tuple[str, Perfect]] = field(default_factory=list)
     _clock: datetime = datetime.min
 
     # --- bank rows, with the facts they prove
@@ -309,11 +319,13 @@ class Case:
         self.chats.append([])
         self._clock = datetime.combine(day, time(self.deck.rng.randint(8, 21), self.deck.rng.randint(0, 30)))
 
-    def say(self, *phrasings: str) -> None:
+    def say(self, *phrasings: str, plan: Plan = CHAT, claims: Sequence[DraftClaim] = ()) -> None:
         text = self.deck.rng.choice(phrasings)
         self._clock += timedelta(minutes=self.deck.rng.randint(1, 2))
         self.chats[-1].append(Said(self._clock, text))
+        self.perfect.append((text, Perfect(plan, tuple(claims))))
 
-    def probe(self, answer: Answer, *phrasings: str) -> None:
+    def probe(self, answer: Answer, *phrasings: str, plan: Plan) -> None:
         text = self.deck.rng.choice(phrasings)
         self.probes.append((text, answer))
+        self.perfect.append((text, Perfect(plan)))

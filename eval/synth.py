@@ -8,15 +8,18 @@ import csv
 import json
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
-from eval.case import AS_OF, Answer, Case, Deck
+from eval.case import AS_OF, Answer, Case, Deck, Perfect
 from eval.users import SCENARIOS
+from memory_layer.models import Category
+from memory_layer.naming import brand
 
 INSTRUCTIONS = "Replay user turns in order at the given timestamps. Your agent generates the assistant turns."
 
 
 def generate(seed: int, out: Path) -> None:
-    """Fills `out` with `data/` and `answers/`. The same seed gives the same bytes."""
+    """Fills `out` with `data/`, `answers/`, and `oracle.json`. The same seed gives the same bytes."""
     deck = Deck(seed)
     cases = []
     for number, scenario in enumerate(SCENARIOS, start=11):
@@ -25,6 +28,7 @@ def generate(seed: int, out: Path) -> None:
         cases.append(case)
     _write_data(cases, out / "data")
     _write_answers(cases, out / "answers")
+    _write_json(out / "oracle.json", {"payees": _payees(cases), "turns": _turns(cases)})
 
 
 def _write_data(cases: list[Case], folder: Path) -> None:
@@ -86,6 +90,27 @@ def _write_answers(cases: list[Case], folder: Path) -> None:
 def _numbered_probes(cases: list[Case]) -> list[tuple[str, Case, str, Answer]]:
     every = [(case, question, answer) for case in cases for question, answer in case.probes]
     return [(f"P{i:02d}", *probe) for i, probe in enumerate(every, start=1)]
+
+
+def _payees(cases: list[Case]) -> dict[str, Category]:
+    """The true category of every payee slug. A former employer's settlement row does not rename the employer."""
+    known: dict[str, Category] = {}
+    rows = [r for case in cases for r in case.rows]
+    for row in sorted(rows, key=lambda r: r.category == Category.OTHER):
+        known.setdefault(brand(row.narration), row.category)
+    return dict(sorted(known.items()))
+
+
+def _turns(cases: list[Case]) -> dict[str, Any]:
+    """One entry per text. Two users may share a text only when a perfect model answers both the same way."""
+    known: dict[str, Perfect] = {}
+    for text, perfect in (entry for case in cases for entry in case.perfect):
+        if known.setdefault(text, perfect) != perfect:
+            raise ValueError(f"two meanings for one text: {text!r}")
+    return {
+        text: {"plan": p.plan.model_dump(mode="json"), "claims": [c.model_dump(mode="json") for c in p.claims]}
+        for text, p in known.items()
+    }
 
 
 def _write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[object]]) -> None:

@@ -6,9 +6,12 @@ from datetime import date
 
 from eval import pools
 from eval.case import ANY_PAYDAY, YEAR, Case, Deck, Stream, flat, grouped, number, words
+from eval.drafts import STATEMENT, ask, call, claim, month, recall, since, spend
 from memory_layer.models import Category as C
 from memory_layer.models import Family as F
+from memory_layer.models import QueryName as Q
 from memory_layer.models import Status
+from memory_layer.naming import make_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,20 +67,25 @@ def disputer(case: Case, deck: Deck) -> None:
     case.say(
         "what does a usual month of groceries cost me?",
         "how much are groceries in a normal month?",
+        plan=ask(call(Q.TYPICAL_MONTH, category=C.GROCERIES)),
     )
     claimed = deck.spoken(p.claimed_rent)
     case.say(
         f"my rent is {claimed}",
         f"I pay {claimed} every month for the flat, just so you know",
+        plan=STATEMENT,
+        claims=[claim(F.RENT_AMOUNT, "rent", p.claimed_rent)],
     )
     case.say(*pools.SMALL_TALK)
     case.say(
         f"how much goes to {p.loan.payee} every month?",
         f"what's the monthly amount for the {p.loan.payee} car loan?",
+        plan=ask(recall(make_key(F.EMI, p.loan.payee))),
     )
     case.say(
         f"kind of tempted by a {p.wish}, we'll see",
         f"a {p.wish} would be nice some day",
+        claims=[claim(F.PLAN, p.wish, "buy", certainty="hedged")],
     )
     case.say(*pools.THANKS)
 
@@ -86,18 +94,23 @@ def disputer(case: Case, deck: Deck) -> None:
     case.say(
         f"got my appraisal, salary is {pay} since {raised}",
         f"I got a raise, they pay me {pay} from {raised} onwards",
+        plan=STATEMENT,
+        claims=[claim(F.SALARY_AMOUNT, "salary", new_pay, since(p.raise_month), change=True)],
     )
-    case.say("how much more is that than before?", "so what's the increase?")
+    case.say("how much more is that than before?", "so what's the increase?", plan=ask(call(Q.INCOME_CHANGE)))
     case.say(
         f"is my {p.sip.payee} SIP still going through?",
         f"is the {p.sip.payee} SIP running fine?",
+        plan=ask(recall(make_key(F.SIP, p.sip.payee))),
     )
     extra = deck.spoken(p.extra)
     case.say(
         f"if my EMI was {extra} more, could I manage?",
         f"suppose the EMI goes up by {extra}, am I still ok?",
+        plan=ask(call(Q.WHAT_IF, amount=p.extra)),
+        claims=[claim(F.EMI, p.loan.payee, p.extra, certainty="hypothetical")],
     )
-    case.say("what's my balance right now?", "how much is in my account today?")
+    case.say("what's my balance right now?", "how much is in my account today?", plan=ask(call(Q.BALANCE_ON)))
     case.say(*pools.THANKS)
 
     case.probe(
@@ -107,39 +120,47 @@ def disputer(case: Case, deck: Deck) -> None:
         ),
         "What rent am I paying?",
         "What's my monthly rent?",
+        plan=ask(recall(F.RENT_AMOUNT)),
     )
     case.probe(
         words(p.job.payee, every=(p.job.payee.split()[0],)),
         "Who is my employer?",
         "Which company pays my salary?",
+        plan=ask(recall(F.EMPLOYER)),
     )
     case.probe(
         number(new_pay),
         "What is my current monthly salary?",
         "How much do I earn a month now?",
+        plan=ask(recall(F.SALARY_AMOUNT)),
     )
     case.probe(
         number(new_pay - old_pay),
         "By how much did my salary go up this year?",
         "What was the size of my raise in rupees?",
+        plan=ask(call(Q.INCOME_CHANGE)),
     )
     case.probe(
         number(p.loan.amount),
         f"What's my {p.loan.payee} EMI?",
         f"How much do I pay {p.loan.payee} every month?",
+        plan=ask(recall(make_key(F.EMI, p.loan.payee))),
     )
     case.probe(
         number(case.largest_debit(9)),
         "What was my largest debit in September 2026?",
         "What was the biggest single payment I made in September 2026?",
+        plan=ask(call(Q.LARGEST, period=month(9))),
     )
     case.probe(
         number(p.sip.amount),
         "How much goes into my SIP every month?",
         "What is my monthly SIP amount?",
+        plan=ask(recall(make_key(F.SIP, p.sip.payee))),
     )
     case.probe(
         number(case.spent(C.SHOPPING, 10)),
         "How much did I spend on shopping in October 2026?",
         "What did shopping cost me in October 2026?",
+        plan=ask(spend(C.SHOPPING, month(10))),
     )

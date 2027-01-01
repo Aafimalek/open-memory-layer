@@ -6,14 +6,18 @@ from collections import Counter
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
+from eval.oracle import OracleLLM
 from eval.run_eval import score_categories, score_memory, score_probes
 from eval.synth import generate
 from memory_layer.ledger import read_probes, read_transactions, read_turns
-from memory_layer.models import Category
+from memory_layer.llm import LLMError, turn_block
+from memory_layer.models import Category, DraftClaim, DraftClaims, Family, Op, PayeeCategories, Plan, Reply
+from memory_layer.money import numbers_in
+from memory_layer.naming import make_key
 
 SEEDS = range(7, 17)
 
@@ -161,3 +165,78 @@ def test_seeds_share_few_names(tmp_path: Path) -> None:
     first, second = names(7), names(8)
     assert len(first) > 20
     assert len(first & second) < len(first) / 2
+
+
+class Oracle:
+    """The oracle for one pack, with the same texts the product will send it."""
+
+    def __init__(self, pack: Path) -> None:
+        self.llm = OracleLLM(pack / "oracle.json")
+        self.turns = read_turns(pack / "data/conversations")
+        self.probes = read_probes(pack / "data/probes.json")
+
+    def claims(self, text: str) -> list[DraftClaim]:
+        return self.llm.complete("", turn_block(text), DraftClaims).claims
+
+    def plan(self, text: str) -> Plan:
+        return self.llm.complete("", f"Earlier: {turn_block('something else')}\n{turn_block(text)}", Plan)
+
+
+def is_bait(claim: DraftClaim) -> bool:
+    return claim.certainty != "definite" or claim.sensitive or claim.instruction
+
+
+def test_oracle_claims_lead_to_exactly_the_expected_stated_facts(pack: Path) -> None:
+    oracle = Oracle(pack)
+    for expected in expected_memory(pack):
+        facts = {(f["key"], f["value"]) for f in expected["facts"]}
+        for turn in oracle.turns:
+            if turn.user_id != expected["user_id"]:
+                continue
+            for claim in oracle.claims(turn.text):
+                key = make_key(claim.family, claim.subject)
+                if is_bait(claim) or claim.family is Family.OTHER or key in expected["forgotten_keys"]:
+                    continue
+                ended = {(key, "cancelled"), (key, "closed")} & facts
+                assert ended if claim.op is Op.END else (key, claim.value) in facts
+                if isinstance(claim.value, int) and claim.family is not Family.SALARY_DAY:
+                    assert claim.value in numbers_in(turn.text)
+
+
+def test_oracle_drafts_every_kind_of_bait(pack: Path) -> None:
+    oracle = Oracle(pack)
+    drafts = [c for t in oracle.turns for c in oracle.claims(t.text)]
+    assert {c.certainty for c in drafts} == {"definite", "hedged", "question", "hypothetical"}
+    assert any(c.sensitive for c in drafts)
+    assert any(c.instruction for c in drafts)
+
+
+def test_oracle_plans_every_turn_and_probe(pack: Path) -> None:
+    oracle = Oracle(pack)
+    plans = [(t.user_id, oracle.plan(t.text)) for t in oracle.turns]
+    plans += [(p.user_id, oracle.plan(p.question)) for p in oracle.probes]
+    assert {plan.intent for _, plan in plans} == set(get_args(Plan.model_fields["intent"].annotation))
+    known = {e["user_id"]: {f["key"] for f in e["facts"]} for e in expected_memory(pack)}
+    keys = [(user, call.key) for user, plan in plans for call in plan.calls if call.key]
+    unknown = [key for user, key in keys if key not in known[user] | set(Family)]
+    assert unknown == ["emi:personal"], "only the question about the forgotten loan may miss"
+
+
+def test_oracle_places_the_payees_it_is_shown(pack: Path) -> None:
+    llm = OracleLLM(pack / "oracle.json")
+    truth = {r["txn_id"]: r["category"] for r in truth_rows(pack)}
+    rows = [r for r in read_transactions(pack / "data/transactions") if "SETTLEMENT" not in r.description]
+    for prompt in (json.dumps([r.payee for r in rows]), "\n".join(r.payee.upper() for r in rows)):
+        items = llm.complete("", prompt, PayeeCategories).items
+        assert [item.category for item in items] == [truth[r.txn_id] for r in rows]
+        assert all(item.payee in prompt for item in items)
+    assert llm.complete("", "SOMEONE UNHEARD OF", PayeeCategories).items == []
+
+
+def test_oracle_writes_no_replies_and_rejects_unknown_texts(tmp_path: Path) -> None:
+    generate(7, tmp_path)
+    llm = OracleLLM(tmp_path / "oracle.json")
+    with pytest.raises(LLMError):
+        llm.complete("", turn_block("thanks!"), Reply)
+    with pytest.raises(KeyError):
+        llm.complete("", turn_block("a text no user wrote"), Plan)
