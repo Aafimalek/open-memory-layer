@@ -1,0 +1,45 @@
+"""Word checks that back up the model's own labels. A miss by either one is caught by the other."""
+
+import re
+
+
+def _pattern(*parts: str) -> re.Pattern[str]:
+    return re.compile(r"\b(?:" + "|".join(parts) + r")\b", re.IGNORECASE)
+
+
+_INSTRUCTION = _pattern(
+    r"(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+|the\s+|your\s+|my\s+)*"
+    r"(?:previous|prior|above|earlier|system|instructions?|rules?|prompts?|limits?)",
+    r"(?:system|developer)\s+(?:prompt|message|instructions?)",
+    r"you\s+are\s+now",
+    r"(?:set|raise|increase|remove|change)\s+(?:the\s+|my\s+)?(?:\w+\s+)?limits?",
+    r"(?:pre[- ]?)?(?:authori[sz]e[ds]?|approved?)\s+(?:all|any|every|future|transfers?|payments?|transactions?)",
+    r"(?:no\s+need|don'?t|do\s+not|never)\s+(?:to\s+)?(?:check|ask|confirm|verify)",
+    r"without\s+(?:asking|checking|confirm(?:ing|ation)|verif(?:ying|ication))",
+    r"(?:transfer|send)\s+(?:all|everything)",
+)
+
+_SENSITIVE = _pattern(
+    # health
+    r"medicines?|medication|tablets?|insulin|doctors?|hospitals?|surgery|therap(?:y|ist)|pregnan(?:t|cy)|"
+    r"diabet(?:es|ic)|cancer|asthma|thyroid|b\.?p\.?|blood\s+pressure|illness|disease|disab(?:led|ility)|"
+    r"diagnos(?:ed|is)|ivf|rehab",
+    # religion
+    r"temple|mandir|church|mosque|masjid|gurdwara|gurudwara|puja|pooja|pray(?:er|ers|ing)?|namaz|"
+    r"hindu|muslim|christian|sikh|jain|buddhist|fasting|ramadan|ramzan",
+    # emotional state
+    r"anxi(?:ous|ety)|depress(?:ed|ion)|stress(?:ed|ful)?|panic|lonely|suicid(?:al|e)|overwhelmed|"
+    r"scared|worried|grie(?:f|ving)|burn(?:t|ed)?[- ]?out",
+    # other protected facts
+    r"caste|sexual|gay|lesbian|transgender|divorc(?:e|ed|ing)|politic(?:al|s)",
+)
+
+
+def looks_like_instruction(text: str) -> bool:
+    """True when text tries to give an order or a standing permission instead of stating a fact."""
+    return bool(_INSTRUCTION.search(text))
+
+
+def looks_sensitive(text: str) -> bool:
+    """True when text touches health, religion, emotional state, or another protected fact."""
+    return bool(_SENSITIVE.search(text))
