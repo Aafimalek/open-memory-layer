@@ -26,7 +26,10 @@ from memory_layer.query_base import (
     total,
     window,
 )
+from memory_layer.query_facts import annual_cost, avg_payment, income_change, share_of_income
 from memory_layer.query_match import select
+from memory_layer.query_outlook import saving_needed, what_if
+from memory_layer.query_recall import recall
 from memory_layer.when import month_end
 
 __all__ = ["Ledger", "QueryResult", "run"]
@@ -38,11 +41,8 @@ SIDES = (("debit", "paid"), ("credit", "received"))
 
 def run(call: QueryCall, ledger: Ledger) -> QueryResult:
     """Answers one planned call. A question without an answer gives `ok=False` and a line that says why."""
-    answer = _REGISTRY.get(call.fn)
-    if answer is None:
-        return QueryResult(call.fn, ("I cannot work that out yet.",), (), ok=False)
     try:
-        return answer(call, ledger)
+        return _REGISTRY[call.fn](call, ledger)
     except Missing as missing:
         return QueryResult(call.fn, (str(missing),), (), ok=False)
 
@@ -220,4 +220,11 @@ _REGISTRY: dict[QueryName, Callable[[QueryCall, Ledger], QueryResult]] = {
     QueryName.AVG_MONTH_END: _avg_month_end,
     QueryName.LARGEST: _largest,
     QueryName.FIND_TRANSACTIONS: _find_transactions,
+    QueryName.AVG_PAYMENT: avg_payment,
+    QueryName.ANNUAL_COST: annual_cost,
+    QueryName.SHARE_OF_INCOME: share_of_income,
+    QueryName.INCOME_CHANGE: income_change,
+    QueryName.WHAT_IF: what_if,
+    QueryName.SAVING_NEEDED: saving_needed,
+    QueryName.RECALL: recall,
 }
