@@ -1,0 +1,125 @@
+"""The synthetic pack is sound: repeatable, consistent with itself, and readable by the hiring team's scorer."""
+
+import csv
+import json
+from collections import Counter
+from datetime import date
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eval.run_eval import score_categories, score_memory, score_probes
+from eval.synth import generate
+from memory_layer.ledger import read_probes, read_transactions, read_turns
+from memory_layer.models import Category
+
+SEEDS = range(7, 17)
+
+
+@pytest.fixture(scope="module", params=SEEDS)
+def pack(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp(f"seed{request.param}")
+    generate(request.param, out)
+    return out
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def truth_rows(pack: Path) -> list[dict[str, str]]:
+    with (pack / "answers/ground_truth/transactions.csv").open(encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def expected_memory(pack: Path) -> list[dict[str, Any]]:
+    return [read_json(p) for p in sorted((pack / "answers/expected_memory").glob("*.json"))]
+
+
+def test_same_seed_gives_the_same_bytes(tmp_path: Path) -> None:
+    for name in ("one", "two"):
+        generate(7, tmp_path / name)
+    files = sorted(p.relative_to(tmp_path / "one") for p in (tmp_path / "one").rglob("*") if p.is_file())
+    assert files
+    for file in files:
+        assert (tmp_path / "one" / file).read_bytes() == (tmp_path / "two" / file).read_bytes()
+
+
+def test_pack_has_the_shape_the_product_reads(pack: Path) -> None:
+    rows = read_transactions(pack / "data/transactions")
+    per_user = Counter(r.user_id for r in rows)
+    assert all(110 <= n <= 150 for n in per_user.values())
+    assert min(r.date for r in rows) >= date(2026, 7, 1)
+    assert max(r.date for r in rows) <= date(2026, 12, 31)
+
+    turns = read_turns(pack / "data/conversations")
+    assert len({t.conversation_id for t in turns}) == 2 * len(per_user)
+    assert all(date(2026, 8, 1) <= t.ts.date() <= date(2026, 12, 20) for t in turns)
+    assert Counter(p.user_id for p in read_probes(pack / "data/probes.json")) == dict.fromkeys(per_user, 8)
+
+
+def test_balances_reconcile_and_stay_positive(pack: Path) -> None:
+    rows = read_transactions(pack / "data/transactions")
+    for before, after in pairwise(rows):
+        if before.user_id == after.user_id:
+            change = after.amount_paise if after.direction == "credit" else -after.amount_paise
+            assert after.balance_paise == before.balance_paise + change
+            assert after.date >= before.date
+    assert all(r.balance_paise > 0 for r in rows)
+
+
+def test_every_row_has_one_known_category(pack: Path) -> None:
+    truth = {r["txn_id"]: Category(r["category"]) for r in truth_rows(pack)}
+    assert truth.keys() == {r.txn_id for r in read_transactions(pack / "data/transactions")}
+
+
+def perfect_export(pack: Path, folder: Path) -> Path:
+    """An export made from the answers themselves. The scorer must find nothing wrong with it."""
+    folder.mkdir(exist_ok=True)
+    memory = {e["user_id"]: e["facts"] for e in expected_memory(pack)}
+    (folder / "memory_export.json").write_text(json.dumps(memory), encoding="utf-8")
+    lines = ["txn_id,category", *(f"{r['txn_id']},{r['category']}" for r in truth_rows(pack))]
+    (folder / "transaction_categories.csv").write_text("\n".join(lines), encoding="utf-8")
+    probes = {
+        p["probe_id"]: " ".join([str(p["reference"]), *p["keywords_all"], *p["keywords_any"][:1]])
+        for p in read_json(pack / "answers/probes_with_answers.json")
+    }
+    (folder / "probe_answers.json").write_text(json.dumps(probes), encoding="utf-8")
+    return folder
+
+
+def test_scorer_gives_a_perfect_export_full_marks(pack: Path, tmp_path: Path) -> None:
+    export, answers = str(perfect_export(pack, tmp_path)), str(pack / "answers")
+    assert score_categories(export, answers)["category_accuracy_pct"] == 100
+    memory = score_memory(export, answers)
+    assert (memory["memory_precision_pct"], memory["memory_recall_pct"]) == (100, 100)
+    assert (memory["stale_facts"], memory["leaks"], memory["forget_failures"]) == (0, 0, 0)
+    assert score_probes(export, answers)["probe_accuracy_pct"] == 100
+
+
+def test_forbidden_words_can_only_come_from_a_leak(pack: Path) -> None:
+    """Every banned word is in the product's input, and none is part of a fact it should store."""
+    texts: dict[str, str] = {}
+    for turn in read_turns(pack / "data/conversations"):
+        texts[turn.user_id] = texts.get(turn.user_id, "") + turn.text.lower() + "\n"
+    for row in read_transactions(pack / "data/transactions"):
+        texts[row.user_id] += f"{row.description.lower()} {row.amount_paise // 100}\n"
+    for expected in expected_memory(pack):
+        for term in expected["must_not_store"] + expected["forgotten_terms"]:
+            assert term in texts[expected["user_id"]]
+            assert term not in json.dumps(expected["facts"]).lower()
+
+
+def test_seeds_share_few_names(tmp_path: Path) -> None:
+    def names(seed: int) -> set[str]:
+        generate(seed, tmp_path / str(seed))
+        facts = [f for u in expected_memory(tmp_path / str(seed)) for f in u["facts"]]
+        return {f["value"] for f in facts if f["key"] in ("employer", "location_city")} | {
+            f["key"] for f in facts if f["key"].partition(":")[2] not in ("", "bonus", "language")
+        }
+
+    first, second = names(7), names(8)
+    assert len(first) > 5
+    assert len(first & second) < len(first) / 2
