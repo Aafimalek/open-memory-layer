@@ -210,3 +210,16 @@ def test_markers_hold_general_words_only(store: Store) -> None:
     for word in private | {"harish", "prisma", "textiles", "graduation", "kochi", "4200"}:
         assert word not in stored
     assert {m.label for m in store.markers("P")} >= {"personal loan", "rent", "gym subscription", "job", "goal", "city"}
+
+
+def test_the_same_request_on_the_next_run_removes_nothing_more() -> None:
+    """With "goa trip" already gone, "trip" must not become the nearest match."""
+    store = Store()
+    left = []
+    for _ in range(2):
+        store.reset_replay()
+        store.add_claims("P", [told("C1#1", "goal:goa_trip", 40_000), told("C1#2", "goal:trip", 90_000)])
+        store.delete_claims("P", [k for k in ("goal:goa_trip",) if store.markers("P")])
+        forgetting.forget(store, "P", "goa trip", datetime(2029, 8, 11, 10))
+        left.append({r.key for r in refresh(store, "P", datetime(2029, 8, 12, 10))})
+    assert left == [{"goal:trip"}, {"goal:trip"}]

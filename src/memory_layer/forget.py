@@ -114,10 +114,13 @@ def forget(store: Store, user_id: str, topic: str, at: datetime, *, observe: Obs
     words = _words(topic)
     evidence = _evidence(store, user_id, at, observe)
     profiles = _profiles(evidence, {t.txn_id: t.description for t in store.transactions(user_id, at.date())})
+    known = [t for t, p in profiles.items() if words and words <= p.known]
+    earlier = [m for m in store.markers(user_id) if words and _names_marker(topic, words, m)]
+    if earlier and not known:  # asked before: a looser reading now would delete something else
+        return ForgetResult(True, _join(m.label for m in earlier), ())
     targets = _pick(words, profiles) if words else []
     if not targets:
-        earlier = [m for m in store.markers(user_id) if words and _names_marker(topic, words, m)]
-        return ForgetResult(bool(earlier), _join(m.label for m in earlier), ())
+        return ForgetResult(False, "", ())
 
     markers = [
         Marker(

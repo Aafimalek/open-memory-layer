@@ -175,7 +175,7 @@ def _largest(call: QueryCall, ledger: Ledger) -> QueryResult:
         line = f"You have no {chosen.direction}{_scope(chosen)} {days.text}."
         return answer_from(call, ledger, chosen, days, [line], [])
     row = next(r for r in ledger.rows() if r.txn_id == ids[0][0])
-    lines = [f"Your largest {chosen.direction}{_scope(chosen)} {days.text} was {payment_text(row)}."]
+    lines = [f"Your largest {chosen.direction}{_scope(chosen)} {days.text} was {payment_text(ledger, row)}."]
     [(same,)] = fetch(ledger, chosen, days, "COUNT(*)", f"AND amount_paise = {row.amount_paise}")
     if int(same) > 1:
         lines.append(f"The same amount appears {same} times in that period, and this is the latest.")
@@ -197,7 +197,7 @@ def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
     rows = {r.txn_id: r for r in ledger.rows()}
     shown = [rows[str(i)] for i in latest]
     if count == 1:
-        line = f"I found one transaction{scope} {days.text}: {payment_text(shown[0])}."
+        line = f"I found one transaction{scope} {days.text}: {payment_text(ledger, shown[0])}."
         return answer_from(call, ledger, chosen, days, [line], [shown[0].amount_paise])
     sides = [
         (verb, *total(ledger, replace(chosen, direction=side), days))
@@ -210,7 +210,7 @@ def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
     lead = f"The latest {len(shown)} are" if count > len(shown) else "They are"
     lines = [
         f"You {listed([text for text, _ in sums])}{scope} {days.text}.",
-        f"{lead}: {'; '.join(payment_text(row, with_category=False) for row in shown)}.",
+        f"{lead}: {'; '.join(payment_text(ledger, row, with_category=False) for row in shown)}.",
     ]
     paise = [amount for _, amount in sums] + [row.amount_paise for row in shown]
     return answer_from(call, ledger, chosen, days, lines, paise)
