@@ -13,8 +13,6 @@ from memory_layer.models import DraftClaim, DraftClaims, Evidence, Family, Statu
 from memory_layer.naming import GENERIC, brand, split_key
 from memory_layer.recurring import loan_kind
 
-LOAN_FAMILIES = (Family.EMI, Family.EMI_REMAINING, Family.LOAN)
-
 _MAX_EARLIER = 4
 _EARLIER_CHARS = 120
 _USER_CHARS = 800
@@ -80,7 +78,16 @@ Examples:
 
 
 def draft_claims(llm: LLM, turn: Turn, earlier: Sequence[Turn]) -> list[DraftClaim]:
-    return llm.complete(SYSTEM, _user_prompt(turn, _context(turn, earlier)), DraftClaims).claims
+    """Shows the model the turn and the few before it, and returns what it proposes to store."""
+    text = turn.text[:_USER_CHARS]
+    share = min(_EARLIER_CHARS, (_USER_CHARS - len(text)) // _MAX_EARLIER)
+    context = _context(turn, earlier)
+    lines = [f"Today is {turn.ts:%Y-%m-%d}."]
+    if context:
+        lines.append("Earlier messages from the same user, oldest first:")
+        lines += [f"- {' '.join(t.text.split())[:share]}" for t in context]
+    lines.append(turn_block(text))
+    return llm.complete(SYSTEM, "\n".join(lines), DraftClaims).claims
 
 
 def remember(llm: LLM, store: Store, turn: Turn, earlier: Sequence[Turn]) -> list[Evidence]:
@@ -88,49 +95,45 @@ def remember(llm: LLM, store: Store, turn: Turn, earlier: Sequence[Turn]) -> lis
 
     A model failure is logged the same way, so a run always finishes.
     """
-    context = _context(turn, earlier)
     try:
-        drafts = draft_claims(llm, turn, context)
+        drafts = draft_claims(llm, turn, earlier)
     except LLMError:
         store.log_rejection(turn.ref, "model_failed")
         return []
-    markers = store.markers(turn.user_id)
-    verdicts = [judge(_name_the_loan(draft, store, turn), turn, markers, context) for draft in drafts]
-    for verdict in verdicts:
+    markers, context = store.markers(turn.user_id), _context(turn, earlier)
+    accepted = []
+    for draft in drafts:
+        verdict = judge(_name_the_loan(draft, store, turn), turn, markers, context)
         if isinstance(verdict, Rejection):
             store.log_rejection(turn.ref, verdict.reason)
-    accepted = [verdict for verdict in verdicts if isinstance(verdict, Evidence)]
+        else:
+            accepted.append(verdict)
     store.add_claims(turn.user_id, accepted)
     return accepted
 
 
 def _name_the_loan(draft: DraftClaim, store: Store, turn: Turn) -> DraftClaim:
     """Ties "my personal loan" to the one loan of that kind in memory, so both share a lender and a fate."""
-    if draft.family not in LOAN_FAMILIES or brand(draft.subject).upper() not in GENERIC:
+    if draft.family not in (Family.EMI, Family.EMI_REMAINING, Family.LOAN):
         return draft
-    rows = {row.txn_id: row for row in store.transactions(turn.user_id, turn.ts.date())}
+    if brand(draft.subject).upper() not in GENERIC:
+        return draft  # it names a lender already
+    rows = store.transactions(turn.user_id, turn.ts.date())
     asked = set(draft.subject.lower().split()) - {"my", "the", "loan", "emi"}
-    matches = set()
+    lenders = set()
     for record in store.records(turn.user_id):
         family, lender = split_key(record.key)
-        if family is Family.EMI and record.status is not Status.SUPERSEDED:
-            kind = loan_kind([rows[i] for i in record.source if i in rows])
-            if not asked or kind == "loan" or asked & set(kind.split()):
-                matches.add(lender)
-    return draft.model_copy(update={"subject": matches.pop()}) if len(matches) == 1 else draft
+        if family is not Family.EMI or record.status is Status.SUPERSEDED:
+            continue
+        kind = loan_kind([row for row in rows if row.txn_id in record.source])  # such as "car loan"
+        if not asked or kind == "loan" or asked & set(kind.split()):
+            lenders.add(lender)
+    if len(lenders) != 1:
+        return draft
+    return draft.model_copy(update={"subject": lenders.pop()})
 
 
 def _context(turn: Turn, earlier: Sequence[Turn]) -> list[Turn]:
     """The last few turns before this one in the same conversation."""
     same = [t for t in earlier if t.conversation_id == turn.conversation_id and t.index < turn.index]
     return sorted(same, key=lambda t: t.index)[-_MAX_EARLIER:]
-
-
-def _user_prompt(turn: Turn, context: Sequence[Turn]) -> str:
-    text = turn.text[:_USER_CHARS]
-    share = min(_EARLIER_CHARS, (_USER_CHARS - len(text)) // _MAX_EARLIER)
-    lines = [f"Today is {turn.ts:%Y-%m-%d}."]
-    if context:
-        lines.append("Earlier messages from the same user, oldest first:")
-        lines += [f"- {' '.join(t.text.split())[:share]}" for t in context]
-    return "\n".join([*lines, turn_block(text)])
