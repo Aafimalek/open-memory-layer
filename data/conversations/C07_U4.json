@@ -1,0 +1,42 @@
+{
+  "conversation_id": "C07",
+  "user_id": "U4",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-10-20T22:05",
+      "role": "user",
+      "text": "I closed my Orion credit card last week, finally"
+    },
+    {
+      "ts": "2026-10-20T22:06",
+      "role": "user",
+      "text": "so that payment won't show up anymore"
+    },
+    {
+      "ts": "2026-10-20T22:08",
+      "role": "user",
+      "text": "how much was I paying on it per month on average?"
+    },
+    {
+      "ts": "2026-10-20T22:10",
+      "role": "user",
+      "text": "where else can I cut down?"
+    },
+    {
+      "ts": "2026-10-20T22:12",
+      "role": "user",
+      "text": "I'm thinking maybe of trying crypto at some point"
+    },
+    {
+      "ts": "2026-10-20T22:13",
+      "role": "user",
+      "text": "how much do I spend on transport?"
+    },
+    {
+      "ts": "2026-10-20T22:14",
+      "role": "user",
+      "text": "ok"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "conversation_id": "C09",
+  "user_id": "U5",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-10-10T20:20",
+      "role": "user",
+      "text": "I'm joining Nimbus Labs next month! salary goes up to 1.1 lakh"
+    },
+    {
+      "ts": "2026-10-10T20:21",
+      "role": "user",
+      "text": "I've been really anxious about money lately though"
+    },
+    {
+      "ts": "2026-10-10T20:23",
+      "role": "user",
+      "text": "will Bluewave pay my final settlement this month?"
+    },
+    {
+      "ts": "2026-10-10T20:25",
+      "role": "user",
+      "text": "how much do I spend on food in a typical month?"
+    },
+    {
+      "ts": "2026-10-10T20:27",
+      "role": "user",
+      "text": "and the gym is 1500 a month, right?"
+    },
+    {
+      "ts": "2026-10-10T20:28",
+      "role": "user",
+      "text": "ok cool"
+    }
+  ]
+}

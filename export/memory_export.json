@@ -1,0 +1,680 @@
+{
+  "U1": [
+    {
+      "key": "employer",
+      "value": "Lumen Analytics",
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U1-0001",
+        "U1-0023",
+        "U1-0050",
+        "U1-0075",
+        "U1-0102",
+        "U1-0128"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "goal:sister_wedding",
+      "value": 200000,
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-12-14",
+      "valid_to": null,
+      "source": [
+        "C02#4"
+      ],
+      "confidence": 0.8,
+      "due": "2027-02-01"
+    },
+    {
+      "key": "other:youtube_music",
+      "value": "in use",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-12-14",
+      "valid_to": null,
+      "source": [
+        "C02#2"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "plan:goa_trip",
+      "value": 40000,
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "source": [
+        "C01#4"
+      ],
+      "confidence": 0.8,
+      "due": "2026-12-01"
+    },
+    {
+      "key": "rent_amount",
+      "value": 28000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-03",
+      "valid_to": null,
+      "source": [
+        "U1-0004",
+        "U1-0027",
+        "U1-0052",
+        "U1-0077",
+        "U1-0104",
+        "U1-0132",
+        "C01#2"
+      ],
+      "confidence": 0.97
+    },
+    {
+      "key": "rent_amount",
+      "value": 32000,
+      "type": "stated",
+      "status": "scheduled",
+      "valid_from": "2027-01-01",
+      "valid_to": null,
+      "source": [
+        "C02#1"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "salary_amount",
+      "value": 145000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U1-0001",
+        "U1-0023",
+        "U1-0050",
+        "U1-0075",
+        "U1-0102",
+        "U1-0128"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_day",
+      "value": 1,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U1-0001",
+        "U1-0023",
+        "U1-0050",
+        "U1-0075",
+        "U1-0102",
+        "U1-0128"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "sip:zenith",
+      "value": 10000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-10",
+      "valid_to": null,
+      "source": [
+        "U1-0009",
+        "U1-0034",
+        "U1-0057",
+        "U1-0082",
+        "U1-0109",
+        "U1-0137"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "subscription:netflix",
+      "value": 649,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-12",
+      "valid_to": null,
+      "source": [
+        "U1-0012",
+        "U1-0036",
+        "U1-0059",
+        "U1-0088",
+        "U1-0110",
+        "U1-0140"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "subscription:spotify",
+      "value": 119,
+      "type": "observed",
+      "status": "superseded",
+      "valid_from": "2026-07-18",
+      "valid_to": "2026-12-07",
+      "source": [
+        "U1-0017",
+        "U1-0041",
+        "U1-0068",
+        "U1-0092",
+        "U1-0117"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "subscription:spotify",
+      "value": "cancelled",
+      "type": "stated",
+      "status": "cancelled",
+      "valid_from": "2026-12-07",
+      "valid_to": null,
+      "source": [
+        "C02#2"
+      ],
+      "confidence": 0.8
+    }
+  ],
+  "U2": [
+    {
+      "key": "employer",
+      "value": "Pristine Logistics",
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-30",
+      "valid_to": null,
+      "source": [
+        "U2-0020",
+        "U2-0041",
+        "U2-0068",
+        "U2-0092",
+        "U2-0118"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "preference:language",
+      "value": "Hinglish",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-08-12",
+      "valid_to": null,
+      "source": [
+        "C03#4"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "rent_amount",
+      "value": 18000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U2-0002",
+        "U2-0023",
+        "U2-0043",
+        "U2-0070",
+        "U2-0095",
+        "U2-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_amount",
+      "value": 98000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-30",
+      "valid_to": null,
+      "source": [
+        "U2-0020",
+        "U2-0041",
+        "U2-0068",
+        "U2-0092",
+        "U2-0118"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_day",
+      "value": 30,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-30",
+      "valid_to": null,
+      "source": [
+        "U2-0020",
+        "U2-0041",
+        "U2-0068",
+        "U2-0092",
+        "U2-0118"
+      ],
+      "confidence": 0.95
+    }
+  ],
+  "U3": [
+    {
+      "key": "emi:griha",
+      "value": 42500,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-07",
+      "valid_to": null,
+      "source": [
+        "U3-0006",
+        "U3-0031",
+        "U3-0058",
+        "U3-0079",
+        "U3-0102",
+        "U3-0125"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "employer",
+      "value": "Acme Tech",
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U3-0001",
+        "U3-0022",
+        "U3-0050",
+        "U3-0075",
+        "U3-0099",
+        "U3-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "expected_income:bonus",
+      "value": 300000,
+      "type": "stated",
+      "status": "scheduled",
+      "valid_from": "2027-03-01",
+      "valid_to": null,
+      "source": [
+        "C06#3"
+      ],
+      "confidence": 0.8,
+      "due": "2027-03-01"
+    },
+    {
+      "key": "home_loan_payer",
+      "value": "self (user pays the full EMI)",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-09-25",
+      "valid_to": null,
+      "source": [
+        "C05#3"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "other:household_bills",
+      "value": "husband covers",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-09-25",
+      "valid_to": null,
+      "source": [
+        "C05#3"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "other:money_left_after_emis",
+      "value": 167500,
+      "type": "inferred",
+      "status": "current",
+      "valid_from": "2026-07-07",
+      "valid_to": null,
+      "source": [
+        "U3-0006",
+        "U3-0031",
+        "U3-0058",
+        "U3-0079",
+        "U3-0102",
+        "U3-0125",
+        "U3-0001",
+        "U3-0022",
+        "U3-0050",
+        "U3-0075",
+        "U3-0099",
+        "U3-0120"
+      ],
+      "confidence": 0.6,
+      "derived_from": [
+        "emi:griha",
+        "salary_amount"
+      ]
+    },
+    {
+      "key": "salary_amount",
+      "value": 210000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U3-0001",
+        "U3-0022",
+        "U3-0050",
+        "U3-0075",
+        "U3-0099",
+        "U3-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_day",
+      "value": 1,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-01",
+      "valid_to": null,
+      "source": [
+        "U3-0001",
+        "U3-0022",
+        "U3-0050",
+        "U3-0075",
+        "U3-0099",
+        "U3-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "sip:zenith",
+      "value": 25000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-15",
+      "valid_to": null,
+      "source": [
+        "U3-0014",
+        "U3-0035",
+        "U3-0064",
+        "U3-0088",
+        "U3-0109",
+        "U3-0131"
+      ],
+      "confidence": 0.95
+    }
+  ],
+  "U4": [
+    {
+      "key": "credit_card:orion",
+      "value": "active",
+      "type": "observed",
+      "status": "conflict",
+      "valid_from": "2026-07-18",
+      "valid_to": null,
+      "source": [
+        "U4-0015",
+        "U4-0031",
+        "U4-0061",
+        "U4-0109",
+        "U4-0135"
+      ],
+      "confidence": 0.5
+    },
+    {
+      "key": "credit_card:orion",
+      "value": "closed",
+      "type": "stated",
+      "status": "conflict",
+      "valid_from": "2026-10-13",
+      "valid_to": null,
+      "source": [
+        "C07#1"
+      ],
+      "confidence": 0.5
+    },
+    {
+      "key": "employer",
+      "value": "Northstar Retail",
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-05",
+      "valid_to": null,
+      "source": [
+        "U4-0002",
+        "U4-0026",
+        "U4-0050",
+        "U4-0072",
+        "U4-0097",
+        "U4-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "other:rent_payment_method",
+      "value": "cash",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-12-19",
+      "valid_to": null,
+      "source": [
+        "C08#1"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "rent_amount",
+      "value": 22000,
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-12-19",
+      "valid_to": null,
+      "source": [
+        "C08#1"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "salary_amount",
+      "value": 120000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-05",
+      "valid_to": null,
+      "source": [
+        "U4-0002",
+        "U4-0026",
+        "U4-0050",
+        "U4-0072",
+        "U4-0097",
+        "U4-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_day",
+      "value": 5,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-05",
+      "valid_to": null,
+      "source": [
+        "U4-0002",
+        "U4-0026",
+        "U4-0050",
+        "U4-0072",
+        "U4-0097",
+        "U4-0120"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "subscription:hotstar",
+      "value": 299,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-22",
+      "valid_to": null,
+      "source": [
+        "U4-0019",
+        "U4-0038",
+        "U4-0065",
+        "U4-0088",
+        "U4-0112"
+      ],
+      "confidence": 0.95
+    }
+  ],
+  "U5": [
+    {
+      "key": "employer",
+      "value": "Bluewave Solutions",
+      "type": "observed",
+      "status": "superseded",
+      "valid_from": "2026-07-30",
+      "valid_to": "2026-11-06",
+      "source": [
+        "U5-0022",
+        "U5-0043",
+        "U5-0067"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "employer",
+      "value": "Nimbus Labs",
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-11-07",
+      "valid_to": null,
+      "source": [
+        "U5-0100",
+        "U5-0120",
+        "C09#1"
+      ],
+      "confidence": 0.92
+    },
+    {
+      "key": "location_city",
+      "value": "Pune",
+      "type": "stated",
+      "status": "current",
+      "valid_from": "2026-11-01",
+      "valid_to": null,
+      "source": [
+        "C10#2"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "rent_amount",
+      "value": 14000,
+      "type": "observed",
+      "status": "superseded",
+      "valid_from": "2026-07-04",
+      "valid_to": "2026-11-03",
+      "source": [
+        "U5-0005",
+        "U5-0024",
+        "U5-0046",
+        "U5-0073"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "rent_amount",
+      "value": 21000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-11-04",
+      "valid_to": null,
+      "source": [
+        "U5-0098",
+        "U5-0118",
+        "C10#2"
+      ],
+      "confidence": 0.92
+    },
+    {
+      "key": "salary_amount",
+      "value": 85000,
+      "type": "observed",
+      "status": "superseded",
+      "valid_from": "2026-07-30",
+      "valid_to": "2026-11-06",
+      "source": [
+        "U5-0022",
+        "U5-0043",
+        "U5-0067"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_amount",
+      "value": 110000,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-11-07",
+      "valid_to": null,
+      "source": [
+        "U5-0100",
+        "U5-0120",
+        "C09#1"
+      ],
+      "confidence": 0.92
+    },
+    {
+      "key": "salary_day",
+      "value": 30,
+      "type": "observed",
+      "status": "superseded",
+      "valid_from": "2026-07-30",
+      "valid_to": "2026-11-06",
+      "source": [
+        "U5-0022",
+        "U5-0043",
+        "U5-0067"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "salary_day",
+      "value": 7,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-11-07",
+      "valid_to": null,
+      "source": [
+        "U5-0100",
+        "U5-0120",
+        "C10#1"
+      ],
+      "confidence": 0.92
+    },
+    {
+      "key": "subscription:fitzone",
+      "value": 1500,
+      "type": "observed",
+      "status": "current",
+      "valid_from": "2026-07-02",
+      "valid_to": null,
+      "source": [
+        "U5-0003",
+        "U5-0023",
+        "U5-0045",
+        "U5-0070",
+        "U5-0093",
+        "U5-0117"
+      ],
+      "confidence": 0.95
+    }
+  ]
+}

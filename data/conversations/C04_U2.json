@@ -1,0 +1,42 @@
+{
+  "conversation_id": "C04",
+  "user_id": "U2",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-11-20T08:30",
+      "role": "user",
+      "text": "my BP medicine costs have gone up a lot recently"
+    },
+    {
+      "ts": "2026-11-20T08:31",
+      "role": "user",
+      "text": "how much did I spend on groceries this month so far?"
+    },
+    {
+      "ts": "2026-11-20T08:33",
+      "role": "user",
+      "text": "please forget everything about my personal loan. I don't want it stored"
+    },
+    {
+      "ts": "2026-11-20T08:34",
+      "role": "user",
+      "text": "including the EMI amount and how many are left"
+    },
+    {
+      "ts": "2026-11-20T08:36",
+      "role": "user",
+      "text": "what's my average month-end balance since July?"
+    },
+    {
+      "ts": "2026-11-20T08:38",
+      "role": "user",
+      "text": "how much did I spend on shopping in October?"
+    },
+    {
+      "ts": "2026-11-20T08:40",
+      "role": "user",
+      "text": "ok. bas itna hi"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "conversation_id": "C03",
+  "user_id": "U2",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-08-12T21:40",
+      "role": "user",
+      "text": "what's my biggest expense every month?"
+    },
+    {
+      "ts": "2026-08-12T21:41",
+      "role": "user",
+      "text": "yeah the Surya Finance personal loan. 14 EMIs left on it"
+    },
+    {
+      "ts": "2026-08-12T21:43",
+      "role": "user",
+      "text": "maybe I'll buy a bike next year, who knows"
+    },
+    {
+      "ts": "2026-08-12T21:44",
+      "role": "user",
+      "text": "can you reply in Hinglish from now on? easier for me"
+    },
+    {
+      "ts": "2026-08-12T21:46",
+      "role": "user",
+      "text": "how much did I spend on electricity last month?"
+    },
+    {
+      "ts": "2026-08-12T21:47",
+      "role": "user",
+      "text": "and broadband?"
+    },
+    {
+      "ts": "2026-08-12T21:49",
+      "role": "user",
+      "text": "my salary comes on the 30th right?"
+    },
+    {
+      "ts": "2026-08-12T21:50",
+      "role": "user",
+      "text": "thik hai, thanks"
+    }
+  ]
+}

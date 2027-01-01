@@ -1,0 +1,42 @@
+{
+  "conversation_id": "C08",
+  "user_id": "U4",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-12-19T11:00",
+      "role": "user",
+      "text": "I pay 22k rent in cash to my landlord, it won't show in the statement"
+    },
+    {
+      "ts": "2026-12-19T11:02",
+      "role": "user",
+      "text": "so what's actually left after rent each month?"
+    },
+    {
+      "ts": "2026-12-19T11:03",
+      "role": "user",
+      "text": "why do I see Orion card payments in November and December?"
+    },
+    {
+      "ts": "2026-12-19T11:05",
+      "role": "user",
+      "text": "hmm maybe the closure didn't go through. I'll check with them"
+    },
+    {
+      "ts": "2026-12-19T11:06",
+      "role": "user",
+      "text": "which stock should I buy with my savings?"
+    },
+    {
+      "ts": "2026-12-19T11:07",
+      "role": "user",
+      "text": "what's my Hotstar costing me per year?"
+    },
+    {
+      "ts": "2026-12-19T11:08",
+      "role": "user",
+      "text": "thanks"
+    }
+  ]
+}

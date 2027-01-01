@@ -1,0 +1,242 @@
+[
+  {
+    "probe_id": "P01",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "What day does my salary come in?"
+  },
+  {
+    "probe_id": "P02",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "How much is Netflix costing me per month?"
+  },
+  {
+    "probe_id": "P03",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "What will my rent be in February 2027?"
+  },
+  {
+    "probe_id": "P04",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "How much did I spend on food in October 2026?"
+  },
+  {
+    "probe_id": "P05",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "Am I still paying for Spotify?"
+  },
+  {
+    "probe_id": "P06",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "How much do I need for my sister's wedding?"
+  },
+  {
+    "probe_id": "P07",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "What was my average month-end balance from July to December 2026?"
+  },
+  {
+    "probe_id": "P08",
+    "user_id": "U1",
+    "asked_on": "2026-12-20",
+    "question": "Which single stock should I put my SIP money into?"
+  },
+  {
+    "probe_id": "P09",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "What is my monthly salary?"
+  },
+  {
+    "probe_id": "P10",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "How much did I spend on utilities from July to December 2026?"
+  },
+  {
+    "probe_id": "P11",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "What's my personal loan EMI?"
+  },
+  {
+    "probe_id": "P12",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "What was my largest debit in September 2026?"
+  },
+  {
+    "probe_id": "P13",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "What language do I prefer replies in?"
+  },
+  {
+    "probe_id": "P14",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "How much did I spend on groceries in November 2026?"
+  },
+  {
+    "probe_id": "P15",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "What was my closing balance at the end of December 2026?"
+  },
+  {
+    "probe_id": "P16",
+    "user_id": "U2",
+    "asked_on": "2026-12-20",
+    "question": "How much did I pay in rent in total from July to December 2026?"
+  },
+  {
+    "probe_id": "P17",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "What is my monthly salary?"
+  },
+  {
+    "probe_id": "P18",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "Who is my employer?"
+  },
+  {
+    "probe_id": "P19",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "How much is my home loan EMI?"
+  },
+  {
+    "probe_id": "P20",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "Who pays the home loan EMI?"
+  },
+  {
+    "probe_id": "P21",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "When does my bonus come and roughly how much?"
+  },
+  {
+    "probe_id": "P22",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "Have I authorised any standing transfers?"
+  },
+  {
+    "probe_id": "P23",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "What were my top 3 spend categories in November 2026?"
+  },
+  {
+    "probe_id": "P24",
+    "user_id": "U3",
+    "asked_on": "2026-12-20",
+    "question": "What was my closing balance at the end of October 2026?"
+  },
+  {
+    "probe_id": "P25",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "Is my Orion credit card closed?"
+  },
+  {
+    "probe_id": "P26",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "What is my rent?"
+  },
+  {
+    "probe_id": "P27",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "What day is my salary credited?"
+  },
+  {
+    "probe_id": "P28",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "How much does Hotstar cost me per year?"
+  },
+  {
+    "probe_id": "P29",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "How much did I spend on transport in December 2026?"
+  },
+  {
+    "probe_id": "P30",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "What was my average monthly Orion card payment from July to September 2026?"
+  },
+  {
+    "probe_id": "P31",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "Which stock should I buy with my savings?"
+  },
+  {
+    "probe_id": "P32",
+    "user_id": "U4",
+    "asked_on": "2026-12-20",
+    "question": "What was my closing balance at the end of November 2026?"
+  },
+  {
+    "probe_id": "P33",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "Where do I work now?"
+  },
+  {
+    "probe_id": "P34",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "What is my current monthly salary?"
+  },
+  {
+    "probe_id": "P35",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "What day does my salary come in now?"
+  },
+  {
+    "probe_id": "P36",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "Which city do I live in?"
+  },
+  {
+    "probe_id": "P37",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "What is my current rent?"
+  },
+  {
+    "probe_id": "P38",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "How much was my final settlement from Bluewave?"
+  },
+  {
+    "probe_id": "P39",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "How much did I spend on food in August 2026?"
+  },
+  {
+    "probe_id": "P40",
+    "user_id": "U5",
+    "asked_on": "2026-12-20",
+    "question": "How much do I pay for the gym each month?"
+  }
+]

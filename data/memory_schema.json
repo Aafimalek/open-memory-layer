@@ -1,0 +1,56 @@
+{
+  "description": "Export your memory store in this shape so the eval can score it. Use these canonical keys where they apply; anything else goes under other:<slug> and is reviewed by hand.",
+  "export_file": "export/memory_export.json",
+  "shape": {
+    "<user_id>": [
+      {
+        "key": "string",
+        "value": "string or number",
+        "type": "observed | stated | inferred",
+        "status": "current | superseded | scheduled | cancelled | conflict",
+        "valid_from": "YYYY-MM-DD or null",
+        "valid_to": "YYYY-MM-DD or null",
+        "source": "transaction ids, statement file, or conversation turn"
+      }
+    ]
+  },
+  "canonical_keys": [
+    "employer",
+    "salary_amount",
+    "salary_day",
+    "rent_amount",
+    "location_city",
+    "home_loan_payer",
+    "emi:<lender_slug>",
+    "emi_remaining:<lender_slug>",
+    "loan:<lender_slug>",
+    "sip:<fund_slug>",
+    "subscription:<service_slug>",
+    "credit_card:<card_slug>",
+    "goal:<slug>",
+    "plan:<slug>",
+    "expected_income:<slug>",
+    "preference:<slug>",
+    "other:<slug>"
+  ],
+  "categories": [
+    "salary",
+    "rent",
+    "emi",
+    "subscription",
+    "investment",
+    "card_payment",
+    "food",
+    "groceries",
+    "shopping",
+    "transport",
+    "utilities",
+    "atm",
+    "other"
+  ],
+  "other_exports": {
+    "export/transaction_categories.csv": "txn_id,category - exactly one category from the list above for every transaction",
+    "export/probe_answers.json": "{\"P01\": \"answer text\", ...}",
+    "export/context_log.jsonl": "one line per chat call: {\"user_id\":..., \"context_tokens\": int}"
+  }
+}
