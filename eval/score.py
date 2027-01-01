@@ -51,20 +51,14 @@ def score(seed: int, folder: Path, llm: LLM | None = None) -> dict[str, Any]:
 
 def misses(report: dict[str, Any]) -> dict[str, Any]:
     """Only what went wrong, for reading."""
-    memory = {
-        user: {name: value for name, value in found.items() if name not in ("matched", "expected") and value}
-        for user, found in report["memory"]["per_user"].items()
-    }
-    short = {
-        user: f"{found['matched']} of {found['expected']} facts"
-        for user, found in report["memory"]["per_user"].items()
-        if found["matched"] < found["expected"]
-    }
-    return {
-        "facts missed": short,
-        "memory": {user: found for user, found in memory.items() if found},
-        "probes": report["probes"]["failed"],
-    }
+    memory = {}
+    for user, found in report["memory"]["per_user"].items():
+        problems = {name: value for name, value in found.items() if name not in ("matched", "expected") and value}
+        if found["matched"] < found["expected"]:
+            problems["facts matched"] = f"{found['matched']} of {found['expected']}"
+        if problems:
+            memory[user] = problems
+    return {"memory": memory, "probes": report["probes"]["failed"]}
 
 
 def main() -> None:

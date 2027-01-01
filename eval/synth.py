@@ -7,12 +7,13 @@ import argparse
 import csv
 import json
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from pathlib import Path
+from random import Random
 from typing import Any
 
-from eval.case import AS_OF, Answer, Case, Deck, Perfect
-from eval.users import SCENARIOS
-from memory_layer.models import Category
+from eval.scenarios import SCENARIOS
+from eval.user import AS_OF, User
 from memory_layer.naming import brand
 
 INSTRUCTIONS = "Replay user turns in order at the given timestamps. Your agent generates the assistant turns."
@@ -20,97 +21,79 @@ INSTRUCTIONS = "Replay user turns in order at the given timestamps. Your agent g
 
 def generate(seed: int, out: Path) -> None:
     """Fills `out` with `data/`, `answers/`, and `oracle.json`. The same seed gives the same bytes."""
-    deck = Deck(seed)
-    cases = []
-    for number, scenario in enumerate(SCENARIOS, start=11):
-        case = Case(f"U{number}", deck)
-        scenario(case, deck)
-        cases.append(case)
-    _write_data(cases, out / "data")
-    _write_answers(cases, out / "answers")
-    _write_json(out / "oracle.json", {"payees": _payees(cases), "turns": _turns(cases)})
+    rng = Random(seed)
+    taken: set[str] = set()
+    users = [User(f"U{number}", rng, taken) for number in range(11, 17)]
+    for user, scenario in zip(users, SCENARIOS, strict=True):
+        scenario(user)
+    _write_transactions(users, out)
+    _write_conversations(users, out)
+    _write_probes(users, out)
+    _write_expected_memory(users, out)
+    _write_oracle(users, out)
 
 
-def _write_data(cases: list[Case], folder: Path) -> None:
-    for case in cases:
-        _write_csv(
-            folder / "transactions" / f"{case.user_id}.csv",
-            ("txn_id", "date", "description", "amount", "direction", "balance"),
-            ((r.txn_id, r.day, r.narration, f"{r.amount:.2f}", r.direction, f"{r.balance:.2f}") for r in case.rows),
-        )
-    chats = [(case.user_id, chat) for case in cases for chat in case.chats]
-    for number, (user_id, chat) in enumerate(chats, start=1):
-        cid = f"C{number:02d}"
-        turns = [{"ts": s.at.isoformat(timespec="minutes"), "role": "user", "text": s.text} for s in chat]
+def _write_transactions(users: list[User], out: Path) -> None:
+    truth = []
+    for user in users:
+        rows = [(r.txn_id, r.day, r.narration, f"{r.amount}.00", r.direction, f"{r.balance}.00") for r in user.rows]
+        header = ("txn_id", "date", "description", "amount", "direction", "balance")
+        _write_csv(out / f"data/transactions/{user.user_id}.csv", header, rows)
+        truth += [(r.txn_id, user.user_id, r.day, f"{r.amount}.00", r.direction, r.category) for r in user.rows]
+    header = ("txn_id", "user_id", "date", "amount", "direction", "category")
+    _write_csv(out / "answers/ground_truth/transactions.csv", header, truth)
+
+
+def _write_conversations(users: list[User], out: Path) -> None:
+    """One turn every two minutes."""
+    chats = [(user.user_id, start, texts) for user in users for start, texts in user.chats]
+    for number, (user_id, start, texts) in enumerate(chats, start=1):
+        times = [(start + timedelta(minutes=2 * i)).isoformat(timespec="minutes") for i in range(len(texts))]
         body = {
-            "conversation_id": cid,
+            "conversation_id": f"C{number:02d}",
             "user_id": user_id,
             "instructions": INSTRUCTIONS,
-            "turns": turns,
+            "turns": [{"ts": ts, "role": "user", "text": text} for ts, text in zip(times, texts, strict=True)],
         }
-        _write_json(folder / "conversations" / f"{cid}_{user_id}.json", body)
-    probes = [
-        {"probe_id": probe_id, "user_id": case.user_id, "asked_on": AS_OF.isoformat(), "question": question}
-        for probe_id, case, question, _ in _numbered_probes(cases)
-    ]
-    _write_json(folder / "probes.json", probes)
+        _write_json(out / f"data/conversations/C{number:02d}_{user_id}.json", body)
 
 
-def _write_answers(cases: list[Case], folder: Path) -> None:
-    _write_csv(
-        folder / "ground_truth" / "transactions.csv",
-        ("txn_id", "user_id", "date", "amount", "direction", "category"),
-        ((r.txn_id, c.user_id, r.day, f"{r.amount:.2f}", r.direction, r.category) for c in cases for r in c.rows),
-    )
-    for case in cases:
+def _write_probes(users: list[User], out: Path) -> None:
+    probes = [(user.user_id, question, answer) for user in users for question, answer in user.probes]
+    asked, answers = [], []
+    for number, (user_id, question, answer) in enumerate(probes, start=1):
+        probe = {"probe_id": f"P{number:02d}", "user_id": user_id, "question": question}
+        asked.append({**probe, "asked_on": AS_OF.isoformat()})
+        answers.append({**probe, **answer})
+    _write_json(out / "data/probes.json", asked)
+    _write_json(out / "answers/probes_with_answers.json", answers)
+
+
+def _write_expected_memory(users: list[User], out: Path) -> None:
+    for user in users:
         body = {
-            "user_id": case.user_id,
-            "facts": [{"key": f.key, "value": f.value, "status": f.status} for f in case.facts],
-            "must_not_store": case.must_not_store,
-            "forgotten_keys": case.forgotten_keys,
-            "forgotten_terms": case.forgotten_terms,
+            "user_id": user.user_id,
+            "facts": user.facts,
+            "must_not_store": user.must_not_store,
+            "forgotten_keys": user.forgotten_keys,
+            "forgotten_terms": user.forgotten_terms,
         }
-        _write_json(folder / "expected_memory" / f"{case.user_id}.json", body)
-    probes = [
-        {
-            "probe_id": probe_id,
-            "user_id": case.user_id,
-            "question": question,
-            "kind": answer.kind,
-            "reference": answer.reference,
-            "keywords_all": answer.every,
-            "keywords_any": answer.some,
-            "keywords_none": answer.none,
-        }
-        for probe_id, case, question, answer in _numbered_probes(cases)
-    ]
-    _write_json(folder / "probes_with_answers.json", probes)
+        _write_json(out / f"answers/expected_memory/{user.user_id}.json", body)
 
 
-def _numbered_probes(cases: list[Case]) -> list[tuple[str, Case, str, Answer]]:
-    every = [(case, question, answer) for case in cases for question, answer in case.probes]
-    return [(f"P{i:02d}", *probe) for i, probe in enumerate(every, start=1)]
+def _write_oracle(users: list[User], out: Path) -> None:
+    """What a perfect model returns: the category of every payee, and the plan and claims for every text."""
+    rows = [row for user in users for row in user.rows]
+    # "Other" goes first, so a former employer's settlement row does not decide the employer's category.
+    rows.sort(key=lambda row: row.category != "other")
+    payees = {brand(row.narration): row.category for row in rows}
 
-
-def _payees(cases: list[Case]) -> dict[str, Category]:
-    """The true category of every payee slug. A former employer's settlement row does not rename the employer."""
-    known: dict[str, Category] = {}
-    rows = [r for case in cases for r in case.rows]
-    for row in sorted(rows, key=lambda r: r.category == Category.OTHER):
-        known.setdefault(brand(row.narration), row.category)
-    return dict(sorted(known.items()))
-
-
-def _turns(cases: list[Case]) -> dict[str, Any]:
-    """One entry per text. Two users may share a text only when a perfect model answers both the same way."""
-    known: dict[str, Perfect] = {}
-    for text, perfect in (entry for case in cases for entry in case.perfect):
-        if known.setdefault(text, perfect) != perfect:
+    turns: dict[str, Any] = {}
+    for text, plan, claims in (entry for user in users for entry in user.perfect):
+        perfect = {"plan": plan.model_dump(mode="json"), "claims": [claim.model_dump(mode="json") for claim in claims]}
+        if turns.setdefault(text, perfect) != perfect:
             raise ValueError(f"two meanings for one text: {text!r}")
-    return {
-        text: {"plan": p.plan.model_dump(mode="json"), "claims": [c.model_dump(mode="json") for c in p.claims]}
-        for text, p in known.items()
-    }
+    _write_json(out / "oracle.json", {"payees": payees, "turns": turns})
 
 
 def _write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[object]]) -> None:

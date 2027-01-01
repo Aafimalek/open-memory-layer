@@ -27,19 +27,18 @@ class OracleLLM:
         self._turns: dict[str, dict[str, Any]] = known["turns"]
 
     def complete(self, system: str, user: str, schema: type[T]) -> T:
-        return schema.model_validate(self._answer(user, schema))
-
-    def _answer(self, prompt: str, schema: type[BaseModel]) -> dict[str, Any]:
-        if schema is PayeeCategories:
-            known = [(payee, self._payees.get(brand(payee))) for payee in _listed(prompt)]
-            return {"items": [{"payee": payee, "category": c} for payee, c in known if c]}
-        if schema is DraftClaims:
-            return {"claims": self._turn(prompt)["claims"]}
-        if schema is Plan:
-            return self._turn(prompt)["plan"]
         if schema is Reply:
             raise LLMError("the oracle writes no prose, so the agent must use its own computed lines")
-        raise TypeError(f"the oracle has no answer for {schema.__name__}")
+        if schema is PayeeCategories:
+            known = [payee for payee in _listed(user) if brand(payee) in self._payees]
+            answer = {"items": [{"payee": payee, "category": self._payees[brand(payee)]} for payee in known]}
+        elif schema is DraftClaims:
+            answer = {"claims": self._turn(user)["claims"]}
+        elif schema is Plan:
+            answer = self._turn(user)["plan"]
+        else:
+            raise TypeError(f"the oracle has no answer for {schema.__name__}")
+        return schema.model_validate(answer)
 
     def _turn(self, prompt: str) -> dict[str, Any]:
         """An unknown text is a broken prompt or test bed, so it fails loudly instead of as an `LLMError`."""
