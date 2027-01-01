@@ -68,6 +68,7 @@ class OpenAICompatible:
         model: str,
         reasoning_effort: str | None = None,
         temperature: float | None = None,
+        requests_per_minute: float | None = None,
         *,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -81,6 +82,8 @@ class OpenAICompatible:
         )
         self._sleep = sleep
         self._strict = True
+        self._gap = 60 / requests_per_minute if requests_per_minute else 0.0
+        self._last_request = float("-inf")
 
     @property
     def cache_name(self) -> str:
@@ -121,6 +124,10 @@ class OpenAICompatible:
         failure = ""
         for attempt in range(_TRIES):
             wait = 2.0**attempt
+            too_early = self._last_request + self._gap - time.monotonic()
+            if too_early > 0:  # free tiers allow few requests a minute
+                self._sleep(too_early)
+            self._last_request = time.monotonic()
             try:
                 response = self._client.post(self._url, json=body)
             except _TRANSIENT as error:
@@ -193,16 +200,23 @@ def from_env(env: Mapping[str, str] = os.environ) -> OpenAICompatible:
     def setting(name: str) -> str:
         return env.get(name, "").strip()
 
+    def number(name: str) -> float | None:
+        try:
+            return float(setting(name)) if setting(name) else None
+        except ValueError:
+            raise ValueError(f"{name} must be a number, not {setting(name)!r}") from None
+
     missing = [name for name in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL") if not setting(name)]
     if missing:
         raise ValueError(f"Set {', '.join(missing)} in the environment or in .env. See .env.example.")
-    temperature = setting("LLM_TEMPERATURE")
-    try:
-        degrees = float(temperature) if temperature else None
-    except ValueError:
-        raise ValueError(f"LLM_TEMPERATURE must be a number, not {temperature!r}") from None
-    effort = setting("LLM_REASONING_EFFORT") or None
-    return OpenAICompatible(setting("LLM_BASE_URL"), setting("LLM_API_KEY"), setting("LLM_MODEL"), effort, degrees)
+    return OpenAICompatible(
+        setting("LLM_BASE_URL"),
+        setting("LLM_API_KEY"),
+        setting("LLM_MODEL"),
+        setting("LLM_REASONING_EFFORT") or None,
+        number("LLM_TEMPERATURE"),
+        number("LLM_REQUESTS_PER_MINUTE"),
+    )
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:

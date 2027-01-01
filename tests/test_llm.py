@@ -270,3 +270,16 @@ def test_a_missing_setting_is_named(name: str) -> None:
     with pytest.raises(ValueError, match=name) as caught:
         from_env(given)
     assert KEY not in str(caught.value)
+
+
+def test_requests_are_spaced_out_only_when_a_limit_is_set() -> None:
+    free_tier = Endpoint(says(GOOD), says(GOOD), requests_per_minute=12)
+    free_tier.ask()
+    assert free_tier.waits == []
+    free_tier.ask()
+    [wait] = free_tier.waits
+    assert 4.5 < wait <= 5
+    unlimited = Endpoint(says(GOOD), says(GOOD))
+    unlimited.ask()
+    unlimited.ask()
+    assert unlimited.waits == []
