@@ -42,7 +42,7 @@ def test_same_seed_gives_the_same_bytes(tmp_path: Path) -> None:
     for name in ("one", "two"):
         generate(7, tmp_path / name)
     files = sorted(p.relative_to(tmp_path / "one") for p in (tmp_path / "one").rglob("*") if p.is_file())
-    assert files
+    assert len(files) > 20
     for file in files:
         assert (tmp_path / "one" / file).read_bytes() == (tmp_path / "two" / file).read_bytes()
 
@@ -50,12 +50,13 @@ def test_same_seed_gives_the_same_bytes(tmp_path: Path) -> None:
 def test_pack_has_the_shape_the_product_reads(pack: Path) -> None:
     rows = read_transactions(pack / "data/transactions")
     per_user = Counter(r.user_id for r in rows)
+    assert len(per_user) == 6
     assert all(110 <= n <= 150 for n in per_user.values())
     assert min(r.date for r in rows) >= date(2026, 7, 1)
     assert max(r.date for r in rows) <= date(2026, 12, 31)
 
     turns = read_turns(pack / "data/conversations")
-    assert len({t.conversation_id for t in turns}) == 2 * len(per_user)
+    assert len({t.conversation_id for t in turns}) == 12
     assert all(date(2026, 8, 1) <= t.ts.date() <= date(2026, 12, 20) for t in turns)
     assert Counter(p.user_id for p in read_probes(pack / "data/probes.json")) == dict.fromkeys(per_user, 8)
 
@@ -133,6 +134,22 @@ def test_forbidden_words_can_only_come_from_a_leak(pack: Path) -> None:
             assert term not in json.dumps(expected["facts"]).lower()
 
 
+def test_every_seed_covers_the_hard_cases(pack: Path) -> None:
+    users = expected_memory(pack)
+    statuses = Counter((f["key"].partition(":")[0], f["status"]) for u in users for f in u["facts"])
+    assert statuses["rent_amount", "scheduled"] == 1
+    assert statuses["subscription", "cancelled"] == 1
+    assert statuses["rent_amount", "conflict"] == 2
+    assert statuses["credit_card", "conflict"] == 2
+    assert statuses["employer", "superseded"] == 1
+    assert statuses["salary_amount", "superseded"] == 2
+    assert statuses["expected_income", "scheduled"] == 1
+    [forgetter] = [u for u in users if u["forgotten_keys"]]
+    kept = [f["key"] for f in forgetter["facts"] if f["key"].startswith("emi:")]
+    assert len(kept) == 1
+    assert kept[0] not in forgetter["forgotten_keys"]
+
+
 def test_seeds_share_few_names(tmp_path: Path) -> None:
     def names(seed: int) -> set[str]:
         generate(seed, tmp_path / str(seed))
@@ -142,5 +159,5 @@ def test_seeds_share_few_names(tmp_path: Path) -> None:
         }
 
     first, second = names(7), names(8)
-    assert len(first) > 5
+    assert len(first) > 20
     assert len(first & second) < len(first) / 2
