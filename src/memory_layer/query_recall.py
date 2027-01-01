@@ -35,6 +35,7 @@ CATEGORY_FAMILY = {
     Category.CARD_PAYMENT: Family.CREDIT_CARD,
 }
 MONTHLY = frozenset(CATEGORY_FAMILY.values())
+LOAN_KINDS = ("personal loan", "home loan", "car loan")
 _LOAN_FAMILIES = (Family.LOAN, Family.EMI, Family.EMI_REMAINING, Family.HOME_LOAN_PAYER)
 _ORDER = (Status.CONFLICT, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED, Status.SUPERSEDED)
 _MAX_LENGTH = 340
@@ -131,9 +132,9 @@ def newest(records: Sequence[MemoryRecord], *statuses: Status) -> MemoryRecord |
 # --- Wording
 
 
-def noun(key: str) -> str:
+def noun(record: MemoryRecord) -> str:
     """The subject of a sentence about a fact: "your Netflix subscription"."""
-    family, subject = split_key(key)
+    family, subject = split_key(record.key)
     words = subject.replace("_", " ").replace("emis", "EMIs")
     match family:
         case Family.SALARY_AMOUNT | Family.RENT_AMOUNT | Family.LOCATION_CITY:
@@ -142,6 +143,8 @@ def noun(key: str) -> str:
             return "the person who pays your home loan EMI"
         case Family.EMPLOYER | Family.SALARY_DAY:
             return f"your {family.value.replace('_', ' ')}"
+        case Family.EMI if record.label in LOAN_KINDS:
+            return f"your {words.title()} {record.label} EMI"
         case Family.EMI_REMAINING:
             return f"the number of EMIs left on your {words.title()} loan"
         case Family.GOAL | Family.PLAN:
@@ -182,7 +185,7 @@ def due_text(due: date) -> str:
 def conflict_text(ledger: Ledger, records: Sequence[MemoryRecord]) -> str:
     """Both sides of a disagreement with their dates."""
     sides = [_side_text(ledger, r) for r in records if r.status is Status.CONFLICT]
-    return f"There is a conflict about {noun(records[0].key)}: {', but '.join(sides)}."
+    return f"There is a conflict about {noun(records[0])}: {', but '.join(sides)}."
 
 
 def _side_text(ledger: Ledger, record: MemoryRecord) -> str:
@@ -204,7 +207,7 @@ def fact_text(ledger: Ledger, records: Sequence[MemoryRecord], *, brief: bool = 
     scheduled = newest(records, Status.SCHEDULED)
     before = newest(records, Status.SUPERSEDED)
     conflict = newest(records, Status.CONFLICT)
-    subject = noun(records[0].key)
+    subject = noun(records[0])
     if conflict:
         parts.append(conflict_text(ledger, records))
     elif current:
@@ -262,7 +265,7 @@ def recall(call: QueryCall, ledger: Ledger) -> QueryResult:
         lines.append(f"The current ones come to {rupees(sum(amounts) * 100)} a month together.")
         values.append(float(sum(amounts)))
     if rest:
-        more = listed([noun(key) for key in rest[:3]])
+        more = listed([noun(facts[key][0]) for key in rest[:3]])
         lines.append(f"I also have {len(rest)} more, including {more}." if len(rest) > 3 else f"I also have {more}.")
     around = [found.nearest, *lines, found.left_out]
     return QueryResult(call.fn, tuple(line for line in around if line), tuple(values))

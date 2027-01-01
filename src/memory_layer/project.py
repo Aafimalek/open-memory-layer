@@ -216,6 +216,7 @@ def _record(item: Evidence, status: Status, valid_to: date | None = None) -> Mem
         source=item.source,
         confidence=CONFLICT_CONFIDENCE if status is Status.CONFLICT else item.confidence,
         due=item.due,
+        label=item.label,
     )
 
 

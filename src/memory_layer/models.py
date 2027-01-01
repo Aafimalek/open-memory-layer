@@ -166,6 +166,8 @@ class MemoryRecord(Frozen):
     confidence: float
     due: date | None = None
     derived_from: tuple[str, ...] = ()
+    label: str = ""
+    """Plain words from the evidence, such as "home loan". Not exported."""
 
 
 # --- What the LLM returns. Flat on purpose: strict JSON schemas need every field present.

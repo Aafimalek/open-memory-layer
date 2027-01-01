@@ -20,14 +20,14 @@ from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
 from memory_layer.query_base import FAMILY_CATEGORY, Ledger, forgot_text, search_words, words_in
-from memory_layer.query_recall import conflict_text, fact_text
+from memory_layer.query_recall import LOAN_KINDS, conflict_text, fact_text
 from memory_layer.safety import asks_to_forget, looks_like_instruction, recommends_investment, wants_investment_pick
 
 LANGUAGE = "preference:language"
 MAX_CALLS = 3
 MAX_FACTS = 6
 MAX_EARLIER = 4
-LOAN_KINDS = {"PERSONAL", "HOME", "CAR", "EDUCATION", "GOLD"}
+LOAN_KIND_WORDS = {"PERSONAL", "HOME", "CAR", "EDUCATION", "GOLD"}
 
 # A reply must hold one phrase from each group that applies to it.
 SAYS_FORGOTTEN = ("forget", "forgot", "removed", "deleted")
@@ -101,7 +101,10 @@ class Agent:
         statuses: dict[str, dict[str, None]] = {}
         for record in ledger.records:
             if record.status is not Status.SUPERSEDED:
-                statuses.setdefault(record.key, {})[record.status] = None
+                known = statuses.setdefault(record.key, {})
+                if record.label in LOAN_KINDS:  # the key names a lender, but people say "my home loan"
+                    known[record.label] = None
+                known[record.status] = None
         keys = ", ".join(f"{key} ({', '.join(found)})" for key, found in statuses.items())
         sections = [("Stored keys", [keys] if keys else [])]
         prompt, size = fit(PLANNER, Plan, f"{ledger.as_of:%A %d %B %Y}", sections, earlier, text)
@@ -234,7 +237,7 @@ def _forgotten_topics(said: str, markers: Sequence[Marker]) -> list[str]:
     found = []
     for marker in markers:
         label = words_in(marker.label)
-        names_other_kind = bool((words & LOAN_KINDS) - label)
+        names_other_kind = bool((words & LOAN_KIND_WORDS) - label)
         if marker.subject_hash in hashes or (label <= words and not names_other_kind):
             found.append(marker.label)
     return list(dict.fromkeys(found))

@@ -15,7 +15,7 @@ from memory_layer.recurring import loan_kind
 
 _MAX_EARLIER = 4
 _EARLIER_CHARS = 120
-_USER_CHARS = 760
+_USER_CHARS = 740
 """Room for chat text inside the prompt budget. The turn comes first, and facts past this point are missed."""
 
 SYSTEM = """\

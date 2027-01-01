@@ -327,3 +327,10 @@ def test_the_derived_figure_stays_out_of_other_answers(store: Store) -> None:
     script = Script(plan(call("what_if", amount=9_000)), "You would have less left.")
     script.ask(store, "can I take a 9k EMI?")
     assert "money left after EMIs" not in script.prompts[1]
+
+
+def test_a_loan_is_named_by_its_kind_and_not_only_by_its_lender(store: Store) -> None:
+    script = Script(plan(call("recall", key="emi:kestrel")))
+    answer = script.ask(store, "how much is my personal loan EMI?")
+    assert "emi:kestrel (personal loan, current)" in script.prompts[0]
+    assert "Kestrel personal loan EMI is ₹7,350" in answer.text

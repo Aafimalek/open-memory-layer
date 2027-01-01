@@ -30,6 +30,7 @@ def test_bank_and_chat_wording_share_one_brand(text: str, slug: str) -> None:
 
 def test_keys() -> None:
     assert make_key(Family.GOAL, "my sister's wedding") == "goal:sister_wedding"
+    assert make_key(Family.EXPECTED_INCOME, "yearly bonus") == make_key(Family.EXPECTED_INCOME, "my bonus")
     assert make_key(Family.RENT_AMOUNT, "anything") == "rent_amount"
     assert make_key(Family.SUBSCRIPTION, "Spotify") == "subscription:spotify"
     with pytest.raises(ValueError):
