@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from memory_layer.gate import Rejection, judge
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError, turn_block
-from memory_layer.models import DraftClaim, DraftClaims, Evidence, Family, Status, Turn
+from memory_layer.models import DraftClaim, DraftClaims, Evidence, Family, Op, Status, Turn
 from memory_layer.naming import GENERIC, brand, split_key
 from memory_layer.recurring import loan_kind
 
@@ -103,15 +103,28 @@ def remember(llm: LLM, store: Store, turn: Turn, earlier: Sequence[Turn]) -> lis
         store.log_rejection(turn.ref, "model_failed")
         return []
     markers, context = store.markers(turn.user_id), _context(turn, earlier)
+    known_keys = {record.key for record in store.records(turn.user_id)}
     accepted = []
     for draft in drafts:
         verdict = judge(_name_the_loan(draft, store, turn), turn, markers, context)
         if isinstance(verdict, Rejection):
             store.log_rejection(turn.ref, verdict.reason)
+        elif _adds_nothing(verdict, known_keys):
+            store.log_rejection(turn.ref, "adds_nothing")
         else:
             accepted.append(verdict)
     store.add_claims(turn.user_id, accepted)
     return accepted
+
+
+def _adds_nothing(claim: Evidence, known_keys: set[str]) -> bool:
+    """A note that a known subscription is in use, or that something we never stored has ended."""
+    family, subject = split_key(claim.key)
+    if family is not Family.OTHER:
+        return False
+    if claim.op is Op.END:
+        return claim.key not in known_keys
+    return claim.value == "in use" and f"{Family.SUBSCRIPTION}:{brand(subject.replace('_', ' '))}" in known_keys
 
 
 def _name_the_loan(draft: DraftClaim, store: Store, turn: Turn) -> DraftClaim:

@@ -43,6 +43,7 @@ Examples:
 "how much went on fuel in May?" -> question, spend(category transport, month 5)
 "and groceries?" after it -> question, spend(category groceries, month 5)
 "can I take a 9k EMI?" -> question, what_if(amount 9000)
+"what is left after rent?" -> question, what_if()
 "when is payday?" -> question, recall(key "salary_day")
 "delete my Kestrel card details" -> forget, "Kestrel card"
 """
