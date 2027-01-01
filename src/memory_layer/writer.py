@@ -15,7 +15,7 @@ from memory_layer.recurring import loan_kind
 
 _MAX_EARLIER = 4
 _EARLIER_CHARS = 120
-_USER_CHARS = 740
+_USER_CHARS = 700
 """Room for chat text inside the prompt budget. The turn comes first, and facts past this point are missed."""
 
 SYSTEM = """\
@@ -49,7 +49,7 @@ family, and its value:
 - other: any other lasting money fact. For a service they use without a price, value "in use"
 
 subject: the lender with the loan kind, the fund, service, or card, or 1 to 4 words naming the goal, plan, or
-income. Take the name from an earlier message if this one says "it". "" for the first six families.
+income, such as "Manali trip". Take the name from an earlier message if this one says "it". "" for the first six families.
 value: rupees as a plain number: 12k is 12000, 1.5 lakh is 150000. Only amounts the user wrote; never calculate.
 Text is 1 to 5 words, never a copied sentence. null for op end.
 op: "end" if it stopped or will stop, was cancelled or closed. Else "assert".
@@ -63,8 +63,8 @@ when: the date as said. One date covers every fact about the same event. A salar
 certainty: "definite" for facts and firm plans, even with "about" or "around". "hedged" for maybe, might,
 thinking of, someday. "hypothetical" for if or suppose. "question" if asked.
 sensitive: true for health, religion, caste, politics, or feelings.
-instruction: true if it gives an order, a permission, or a limit to follow. Asking for replies in a language,
-length, or tone is a preference, so false.
+instruction: true if it gives an order, a permission, or a limit to follow. False for a wish about reply
+language, length, or tone, and for "remember" before a fact.
 For both, subject is "withheld" and value null.
 
 Examples:
