@@ -14,6 +14,7 @@ from memory_layer.markers import is_forgotten
 from memory_layer.models import SINGLETONS, Evidence, Family, Marker, MemoryRecord, Transaction
 from memory_layer.naming import BRANDED, COMPANY, MONTHS, PHRASE_STOPWORDS, RAILS, phrase, split_key, subject_hash
 from memory_layer.project import project
+from memory_layer.recurring import observe
 
 Observe = Callable[[list[Transaction], date], list[Evidence]]
 
@@ -96,7 +97,7 @@ class Profile:
     """Word sets that are each enough to name it on their own."""
 
 
-def refresh(store: Store, user_id: str, as_of: datetime, *, observe: Observe | None = None) -> list[MemoryRecord]:
+def refresh(store: Store, user_id: str, as_of: datetime, *, observe: Observe = observe) -> list[MemoryRecord]:
     """Rebuilds one user's memory from rows, claims, and markers, and stores it."""
     evidence = _evidence(store, user_id, as_of, observe)
     records = project(evidence, store.markers(user_id), as_of)
@@ -104,7 +105,7 @@ def refresh(store: Store, user_id: str, as_of: datetime, *, observe: Observe | N
     return records
 
 
-def forget(store: Store, user_id: str, topic: str, at: datetime, *, observe: Observe | None = None) -> ForgetResult:
+def forget(store: Store, user_id: str, topic: str, at: datetime, *, observe: Observe = observe) -> ForgetResult:
     """Removes every version of a topic for one user and keeps it from being rebuilt.
 
     A topic that matches nothing changes nothing. Asking again for a forgotten topic still
@@ -136,14 +137,7 @@ def forget(store: Store, user_id: str, topic: str, at: datetime, *, observe: Obs
     return ForgetResult(True, _join(m.label for m in markers), tuple(keys))
 
 
-def _default_observe() -> Observe:
-    from memory_layer.recurring import observe  # pyright: ignore[reportMissingImports]
-
-    return observe
-
-
-def _evidence(store: Store, user_id: str, as_of: datetime, observe: Observe | None) -> list[Evidence]:
-    observe = observe or _default_observe()
+def _evidence(store: Store, user_id: str, as_of: datetime, observe: Observe) -> list[Evidence]:
     return observe(store.transactions(user_id, as_of.date()), as_of.date()) + store.claims(user_id)
 
 

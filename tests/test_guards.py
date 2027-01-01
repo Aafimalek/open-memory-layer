@@ -76,3 +76,15 @@ def test_marker_without_a_subject_covers_the_whole_family() -> None:
     )
     assert is_forgotten("rent_amount", "A", [marker])
     assert hides(loan_row("A", "anyone", Category.RENT), [marker])
+
+
+def test_forgetting_a_lenders_second_loan_hides_the_rows_of_both() -> None:
+    marker = Marker(
+        user_id="A",
+        families=(Family.EMI,),
+        subject_hash=subject_hash("A", "kaveri_2"),
+        label="car loan",
+        requested_at=datetime(2026, 11, 20),
+    )
+    assert hides(loan_row("A", "kaveri"), [marker])
+    assert not hides(loan_row("A", "griha"), [marker])

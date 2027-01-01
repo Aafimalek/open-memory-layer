@@ -118,6 +118,8 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
+        # Overwrites deleted rows, so a forgotten claim does not linger in the file.
+        self.db.execute("PRAGMA secure_delete = ON")
         self.db.executescript(SCHEMA)
 
     def close(self) -> None:
