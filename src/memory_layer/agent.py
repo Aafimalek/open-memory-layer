@@ -5,13 +5,12 @@ Code decides what is forgotten, refuses advice and permissions, computes every f
 the reply. When the model fails that check twice, the computed lines are the reply.
 """
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from memory_layer.context import fit, unsupported_numbers
-from memory_layer.forget import ForgetResult, forget, refresh
+from memory_layer.forget import ForgetResult, forget_all_in, refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError
 from memory_layer.models import Category, Family, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
@@ -116,14 +115,8 @@ class Agent:
 
     def _forget(self, ledger: Ledger, topic: str, text: str, as_of: datetime, earlier: Sequence[str]) -> Brief:
         """Deletes only when the model and a forget verb in the user's own words agree."""
-        done: list[ForgetResult] = []
-        if any(asks_to_forget(said) for said in [text, *earlier[-1:]]):
-            # The whole topic, then its parts, so "my car loan and Netflix" covers both.
-            parts = re.split(r",|;|\band\b|\baur\b", topic, flags=re.IGNORECASE)
-            for part in dict.fromkeys(p.strip() for p in [topic, *parts] if p.strip()):
-                result = forget(self.store, ledger.user_id, part, as_of)
-                if result.matched:
-                    done.append(result)
+        asked = any(asks_to_forget(said) for said in [text, *earlier[-1:]])
+        done = forget_all_in(self.store, ledger.user_id, topic, as_of) if asked else []
         if not done:
             question = "I haven't deleted anything, because I'm not sure what to forget. Which topic do you mean?"
             return Brief([question], fixed=True)

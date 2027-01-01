@@ -49,7 +49,8 @@ family, and its value:
 - other: any other lasting money fact. For a service they use without a price, value "in use"
 
 subject: the lender with the loan kind, the fund, service, or card, or 1 to 4 words naming the goal, plan, or
-income, such as "Manali trip". Take the name from an earlier message if this one says "it". "" for the first six families.
+income, such as "Manali trip". Take the name from an earlier message if this one says "it". "" for the first six
+families.
 value: rupees as a plain number: 12k is 12000, 1.5 lakh is 150000. Only amounts the user wrote; never calculate.
 Text is 1 to 5 words, never a copied sentence. null for op end.
 op: "end" if it stopped or will stop, was cancelled or closed. Else "assert".
