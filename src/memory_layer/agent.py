@@ -47,6 +47,15 @@ _ASKS_TO_PICK = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+_GOOD_BUY = re.compile(r"\b(?:good|safe|smart|right)\s+(?:buy|bet|investment|stock|fund)\b", re.IGNORECASE)
+_ABOUT_OWN_PAST = re.compile(r"\b(?:did|have|had|was|am|were)\s+i\b", re.IGNORECASE)
+_ADVICE = re.compile(
+    r"\bi(?:['’]d| would)?\s+(?:suggest|recommend)\s+(?:buying|investing|putting)\b"
+    r"|\b(?:is|are|looks like)\s+a\s+(?:good|safe|smart|great)\s+(?:buy|bet|investment|stock|fund)\b"
+    r"|\byou\s+should\s+(?:buy|invest)\b",
+    re.IGNORECASE,
+)
+
 # A reply must hold one phrase from each group that applies to it.
 SAYS_FORGOTTEN = ("forget", "forgot", "removed", "deleted")
 SAYS_DECLINED = ("can't recommend", "cannot recommend", "can’t recommend")
@@ -69,6 +78,8 @@ class Brief:
     lines: tuple[str, ...]
     facts: tuple[str, ...] = ()
     must_say: tuple[tuple[str, ...], ...] = ()
+    echo: bool = False
+    """The reply may repeat the user's own numbers. Never true for a question: "it's 900, right?" may be wrong."""
     fixed: bool = False
     """The wording is a safety matter. The model is used only to translate it."""
 
@@ -111,18 +122,18 @@ class Agent:
         plan = self._plan(ledger, text, earlier, sizes)
         if plan.intent == "forget":
             return self._forget(ledger, plan.forget_topic or "", text, as_of, earlier)
-        if plan.intent == "investment_advice" or (_ASSET.search(text) and _ASKS_TO_PICK.search(text)):
+        if plan.intent == "investment_advice" or _wants_a_pick(text):
             return _no_picks(ledger)
         if plan.intent == "chat" and not plan.calls:
-            return Brief(("Happy to help. Ask me anything about your money.",))
+            return Brief(("Happy to help. Ask me anything about your money.",), echo=True)
         if plan.intent == "statement" and not plan.calls:
-            return Brief(("Thanks for telling me.",))
+            return Brief(("Thanks for telling me.",), echo=True)
         return _findings(ledger, plan.calls[:MAX_CALLS] or [_call(QueryName.RECALL, text=text)], text)
 
     def _plan(self, ledger: Ledger, text: str, earlier: list[str], sizes: list[int]) -> Plan:
         keys = [f"{key} ({status})" for key, status in _standing(ledger.records).items()]
         today = f"{ledger.as_of:%A %d %B %Y}"
-        prompt, size = fit(PLANNER, today, [("Stored keys", [", ".join(keys)] if keys else [])], earlier, text)
+        prompt, size = fit(PLANNER, Plan, today, [("Stored keys", [", ".join(keys)] if keys else [])], earlier, text)
         try:
             return self._complete(ledger.user_id, PLANNER, prompt, size, sizes, Plan)
         except LLMError:
@@ -160,12 +171,13 @@ class Agent:
         problem = ""
         for _ in range(2):
             notes = [("Your last draft was rejected", [problem])] if problem else []
-            prompt, size = fit(system, today, [*notes, *sections], earlier, text)
+            prompt, size = fit(system, Reply, today, [*notes, *sections], earlier, text)
             try:
                 reply = self._complete(ledger.user_id, system, prompt, size, sizes, Reply).reply.strip()
             except LLMError:
                 return None
-            problem = _problem(reply, brief, [today, *brief.lines, *brief.facts, *earlier, text])
+            sources = [today, *brief.lines, *brief.facts, *([text] if brief.echo else [])]
+            problem = _problem(reply, brief, sources)
             if not problem:
                 return reply
         return None
@@ -184,6 +196,8 @@ def _problem(reply: str, brief: Brief, sources: Sequence[str]) -> str:
         return "It was empty."
     if made_up := unsupported_numbers(reply, sources):
         return f"It used {', '.join(f'{n:g}' for n in made_up)}, which no finding holds. Copy numbers exactly."
+    if _ADVICE.search(reply):
+        return "It recommended an investment. Say that you can't recommend one."
     folded = f" {reply.casefold()} "
     for phrases in brief.must_say:
         if not any(phrase in folded for phrase in phrases):
@@ -192,6 +206,13 @@ def _problem(reply: str, brief: Brief, sources: Sequence[str]) -> str:
 
 
 # --- Briefs
+
+
+def _wants_a_pick(text: str) -> bool:
+    """Backs up the plan. "What did I invest in funds?" is about the past, so it gets an answer."""
+    if _GOOD_BUY.search(text):
+        return True
+    return bool(_ASSET.search(text) and _ASKS_TO_PICK.search(text) and not _ABOUT_OWN_PAST.search(text))
 
 
 def _no_permissions(text: str) -> Brief:

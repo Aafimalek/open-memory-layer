@@ -95,7 +95,7 @@ class OpenAICompatible:
         except ValidationError as error:
             problems = _problems(error)
         # Some endpoints accept a strict schema and then ignore it, so the retry spells it out.
-        correction = f"That reply was not valid: {problems}. {_schema_note(schema)}"
+        correction = f"That reply was not valid: {problems}. {schema_note(schema)}"
         messages += [
             {"role": "assistant", "content": content or "(no reply)"},
             {"role": "user", "content": correction},
@@ -111,7 +111,7 @@ class OpenAICompatible:
                 return self._post({"messages": messages, "response_format": _strict_format(schema)})
             except _BadRequest:
                 pass
-        system = {"role": "system", "content": f"{messages[0]['content']}\n\n{_schema_note(schema)}"}
+        system = {"role": "system", "content": f"{messages[0]['content']}\n\n{schema_note(schema)}"}
         content = self._post({"messages": [system, *messages[1:]], "response_format": {"type": "json_object"}})
         # Providers word a schema rejection differently. That the same request now works is the proof.
         self._strict = False
@@ -151,6 +151,8 @@ class CachedLLM:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._inner = inner
+        self.failures = 0
+        """Calls that gave no usable answer. The run went on without them, so the caller must look."""
         self._model = model
         self._db = sqlite3.connect(path)
         # Overwrites deleted rows, so a forgotten answer does not linger in the file.
@@ -166,7 +168,11 @@ class CachedLLM:
         row = self._db.execute("SELECT body FROM responses WHERE key = ?", (key,)).fetchone()
         if row:
             return schema.model_validate_json(row[0])
-        answer = self._inner.complete(system, user, schema)
+        try:
+            answer = self._inner.complete(system, user, schema)
+        except LLMError:
+            self.failures += 1
+            raise
         with self._db:
             self._db.execute("INSERT INTO responses VALUES (?, ?)", (key, answer.model_dump_json()))
         return answer
@@ -203,6 +209,9 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     return _tighten(model.model_json_schema())
 
 
+_NOT_RULES = ("title", "default", "description", "properties")
+
+
 def _tighten(node: Any) -> Any:
     if isinstance(node, list):
         return [_tighten(item) for item in node]
@@ -210,7 +219,7 @@ def _tighten(node: Any) -> Any:
         return node
     if "$ref" in node:
         return {"$ref": node["$ref"]}
-    tight = {name: _tighten(part) for name, part in node.items() if name not in ("title", "default", "properties")}
+    tight = {name: _tighten(part) for name, part in node.items() if name not in _NOT_RULES}
     if node.get("type") == "object":
         properties = node.get("properties", {})
         tight["properties"] = {name: _tighten(part) for name, part in properties.items()}
@@ -228,8 +237,9 @@ def _strict_format(schema: type[BaseModel]) -> dict[str, Any]:
     return {"type": "json_schema", "json_schema": named}
 
 
-def _schema_note(schema: type[BaseModel]) -> str:
-    shape = json.dumps(strict_schema(schema))
+def schema_note(schema: type[BaseModel]) -> str:
+    """The schema in words, for endpoints that do not enforce one. Counted in every prompt size either way."""
+    shape = json.dumps(strict_schema(schema), separators=(",", ":"))
     return f"Reply with one JSON object that fits this JSON schema, and nothing else:\n{shape}"
 
 

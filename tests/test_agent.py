@@ -6,8 +6,9 @@ import pytest
 from pydantic import BaseModel
 
 from memory_layer.agent import Agent, Answer
+from memory_layer.context import count_tokens
 from memory_layer.ledger import Store
-from memory_layer.llm import LLMError, StubLLM
+from memory_layer.llm import LLMError, StubLLM, schema_note
 from memory_layer.models import Category, Evidence, FactType, Op, Plan, QueryCall, Reply, Transaction
 
 AS_OF = datetime(2026, 11, 20, 9)
@@ -262,3 +263,44 @@ def test_earlier_messages_about_a_forgotten_topic_are_kept_from_the_reply(store:
     script.ask(store, "food in October?", "my personal loan EMI is 7350", "Kestrel takes 7350", "I like tea")
     assert "7350" not in script.prompts[1]
     assert "I like tea" in script.prompts[1]
+
+
+# --- What the model may not get away with
+
+
+def test_the_users_own_wrong_figure_is_not_confirmed(store: Store) -> None:
+    script = Script(plan(call("recall", key="salary_amount")), "Yes, it is ₹95,000.", "Yes, ₹95,000 a month.")
+    answer = script.ask(store, "my salary is 95000, right?")
+    assert "₹90,000" in answer.text
+    assert "95,000" not in answer.text
+
+
+def test_an_acknowledgement_may_repeat_what_the_user_said(store: Store) -> None:
+    answer = Script(plan(intent="statement"), "Okay, rent of ₹18,000 from now on.").ask(store, "my rent is now 18k")
+    assert answer.text == "Okay, rent of ₹18,000 from now on."
+
+
+def test_a_tip_hidden_in_a_reply_is_caught(store: Store) -> None:
+    script = Script(OCTOBER_FOOD, "Veltrix is a good buy.", "You should buy Veltrix.")
+    assert "buy" not in script.ask(store, "tell me about Veltrix").text
+
+
+@pytest.mark.parametrize("text", ["Is Veltrix a good buy right now?", "where should I invest in funds?"])
+def test_more_ways_to_ask_for_a_pick(store: Store, text: str) -> None:
+    assert "can't recommend" in Script(OCTOBER_FOOD).ask(store, text).text
+
+
+@pytest.mark.parametrize("text", ["What did I invest in mutual funds in October?", "did I send all the rent?"])
+def test_questions_about_the_past_are_answered(store: Store, text: str) -> None:
+    answer = Script(OCTOBER_FOOD).ask(store, text).text
+    assert "₹510" in answer
+
+
+def test_the_answer_schema_counts_towards_the_budget(store: Store) -> None:
+    """Endpoints without strict schemas get the schema as text, so the log must include it."""
+    script = Script(OCTOBER_FOOD, "You spent ₹510.")
+    llm = StubLLM(script)
+    Agent(llm, store, lambda _, size: script.sizes.append(size)).answer("A", "food in October?", AS_OF)
+    sent = [count_tokens(f"{system}\n\n{schema_note(schema)}\n{user}") for schema, system, user in llm.calls]
+    assert all(abs(logged - real) <= 5 for logged, real in zip(script.sizes, sent, strict=True))
+    assert max(sent) <= 1_400

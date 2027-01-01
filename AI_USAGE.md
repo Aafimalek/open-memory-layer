@@ -21,6 +21,7 @@
 
 - Tests that run without a model.
 - The official scoring script on generated users with known answers.
-- Reading every reply for the five sample users.
+- An independent review session that tried to break the system. Its findings became tests.
+- Reading the computed answers to every chat turn and probe of the five sample users.
 
 The sample users' answers were not labelled by hand, and no fact about them is in the code.
