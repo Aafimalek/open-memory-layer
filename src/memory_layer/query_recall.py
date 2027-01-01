@@ -1,4 +1,4 @@
-"""Stored facts in words: which ones a call means, and what each says with its status and dates."""
+"""Stored facts in words: which ones a question means, and what each says with its status and dates."""
 
 import re
 from collections.abc import Sequence
@@ -8,15 +8,24 @@ from datetime import date
 from memory_layer.models import Category, FactType, Family, MemoryRecord, QueryCall, Status
 from memory_layer.money import rupees
 from memory_layer.naming import brand, make_key, phrase, split_key, subject_hash
-from memory_layer.query_base import Ledger, Missing, QueryResult, day_text, forgot_text, left_out_text, listed
-from memory_layer.query_match import key_noun, quoted, read_key, search_words, words_in
+from memory_layer.query_base import (
+    Ledger,
+    Missing,
+    QueryResult,
+    day_text,
+    forgot_text,
+    key_noun,
+    left_out_text,
+    listed,
+    quoted,
+    read_key,
+    search_words,
+    words_in,
+)
 
 Facts = dict[str, list[MemoryRecord]]
 """Every version of each key, oldest first."""
 
-MONTHLY = frozenset(
-    {Family.SALARY_AMOUNT, Family.RENT_AMOUNT, Family.EMI, Family.SIP, Family.SUBSCRIPTION, Family.CREDIT_CARD}
-)
 CATEGORY_FAMILY = {
     Category.SALARY: Family.SALARY_AMOUNT,
     Category.RENT: Family.RENT_AMOUNT,
@@ -25,6 +34,7 @@ CATEGORY_FAMILY = {
     Category.SUBSCRIPTION: Family.SUBSCRIPTION,
     Category.CARD_PAYMENT: Family.CREDIT_CARD,
 }
+MONTHLY = frozenset(CATEGORY_FAMILY.values())
 _LOAN_FAMILIES = (Family.LOAN, Family.EMI, Family.EMI_REMAINING, Family.HOME_LOAN_PAYER)
 _ORDER = (Status.CONFLICT, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED, Status.SUPERSEDED)
 _MAX_LENGTH = 340
@@ -34,7 +44,7 @@ _MAX_LENGTH = 340
 # --- Which facts
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Found:
     facts: Facts
     nearest: str | None = None
@@ -44,10 +54,7 @@ class Found:
 
 
 def facts_for(ledger: Ledger, call: QueryCall) -> Found:
-    """The facts a call means. Raises when nothing is stored.
-
-    Tries the exact key, then the bare family, then shared words, then the rest of the family.
-    """
+    """The facts a call means: the exact key, the bare family, shared words, or the rest of the family."""
     facts: Facts = {}
     for record in sorted(ledger.records, key=lambda r: r.valid_from or date.min):
         facts.setdefault(record.key, []).append(record)
@@ -57,8 +64,8 @@ def facts_for(ledger: Ledger, call: QueryCall) -> Found:
         if not facts:
             raise Missing("I have nothing stored about you yet.")
         return Found(facts)
-    subject = read_key(asks[0])[1] or asks[0]
-    nothing = f"I have nothing stored about {quoted(subject)}."
+    first_family, subject = read_key(asks[0])
+    nothing = f"I have nothing stored about {quoted(subject or asks[0])}."
     nearest = f"{nothing} These facts are the closest."
     for asked in asks:
         forgotten = forgotten_labels(ledger, asked)
@@ -68,7 +75,7 @@ def facts_for(ledger: Ledger, call: QueryCall) -> Found:
         if found:
             left_out = left_out_text(forgotten) if forgotten else None
             return Found(found, None if exact and asked == asks[0] else nearest, left_out)
-    related = {key: facts[key] for key in facts if split_key(key)[0] is read_key(asks[0])[0]}
+    related = {key: facts[key] for key in facts if split_key(key)[0] is first_family}
     if not related:
         raise Missing(nothing)
     return Found(related, nearest)
@@ -83,21 +90,21 @@ def _matching(ledger: Ledger, facts: Facts, asked: str) -> tuple[Facts, bool]:
     if family and (brand(subject) or phrase(subject)) and (key := make_key(family, subject)) in facts:
         return {key: facts[key]}, True
     words = search_words(subject)
-    narrations = {row.txn_id: row.description for row in ledger.rows()}
-    names = {key: words_in(split_key(key)[1] if family else key) for key in facts}
-    hits, exact = _best(names, words)
-    if not exact:
+    narrations = {row.txn_id: row.description for row in ledger.rows}
+    hits, best = [], 0
+    for with_narrations in (False, True):  # the key's own words first, then the bank's words for the same fact
+        shared = {}
         for key, records in facts.items():
-            names[key] |= words_in(" ".join(narrations.get(i, "") for record in records for i in record.source))
-        hits, exact = _best(names, words)
+            text = split_key(key)[1] if family else key
+            if with_narrations:
+                text += " " + " ".join(narrations.get(i, "") for record in records for i in record.source)
+            shared[key] = len(words & words_in(text))
+        best = max(shared.values(), default=0)
+        hits = [key for key, count in shared.items() if count == best > 0]
+        if best == len(words):
+            break
     same_family = [key for key in hits if split_key(key)[0] is family]
-    return {key: facts[key] for key in same_family or hits}, exact
-
-
-def _best(names: dict[str, set[str]], words: set[str]) -> tuple[list[str], bool]:
-    shared = {key: len(words & named) for key, named in names.items()}
-    top = max(shared.values(), default=0)
-    return [key for key, count in shared.items() if count == top > 0], top == len(words)
+    return {key: facts[key] for key in same_family or hits}, best == len(words)
 
 
 def forgotten_labels(ledger: Ledger, asked: str) -> list[str]:
@@ -117,6 +124,10 @@ def forgotten_labels(ledger: Ledger, asked: str) -> list[str]:
     )
 
 
+def newest(records: Sequence[MemoryRecord], *statuses: Status) -> MemoryRecord | None:
+    return next((r for r in reversed(records) if r.status in statuses), None)
+
+
 # --- Wording
 
 
@@ -125,12 +136,8 @@ def noun(key: str) -> str:
     family, subject = split_key(key)
     words = subject.replace("_", " ").replace("emis", "EMIs")
     match family:
-        case Family.SALARY_AMOUNT:
-            return "your salary"
-        case Family.RENT_AMOUNT:
-            return "your rent"
-        case Family.LOCATION_CITY:
-            return "your city"
+        case Family.SALARY_AMOUNT | Family.RENT_AMOUNT | Family.LOCATION_CITY:
+            return {"salary_amount": "your salary", "rent_amount": "your rent", "location_city": "your city"}[family]
         case Family.HOME_LOAN_PAYER:
             return "the person who pays your home loan EMI"
         case Family.EMPLOYER | Family.SALARY_DAY:
@@ -157,7 +164,9 @@ def value_text(record: MemoryRecord) -> str:
             return value.replace("self", "you yourself", 1).replace("user pays", "you pay")
         return value
     if family is Family.SALARY_DAY:
-        return f"the {_ordinal(int(value))} of the month"
+        n = int(value)
+        ending = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"the {n}{ending} of the month"
     if family is Family.EMI_REMAINING:
         return f"{value:g}"
     if family is Family.OTHER and record.type is not FactType.INFERRED:
@@ -165,18 +174,9 @@ def value_text(record: MemoryRecord) -> str:
     return rupees(value * 100) + (" a month" if family in MONTHLY or record.type is FactType.INFERRED else "")
 
 
-def _ordinal(n: int) -> str:
-    ending = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    return f"{n}{ending}"
-
-
 def due_text(due: date) -> str:
     """A date on the first of a month usually means the user named only the month."""
     return f"{due:%B %Y}" if due.day == 1 else day_text(due)
-
-
-def newest(records: Sequence[MemoryRecord], *statuses: Status) -> MemoryRecord | None:
-    return next((r for r in reversed(records) if r.status in statuses), None)
 
 
 def conflict_text(ledger: Ledger, records: Sequence[MemoryRecord]) -> str:
@@ -187,27 +187,23 @@ def conflict_text(ledger: Ledger, records: Sequence[MemoryRecord]) -> str:
 
 def _side_text(ledger: Ledger, record: MemoryRecord) -> str:
     start = day_text(record.valid_from) if record.valid_from else None
-    if record.type is FactType.OBSERVED:
-        last = _last_payment(ledger, record)
-        days = f" ({start} to {day_text(last)})" if start and last else ""
-        if split_key(record.key)[0] is Family.CREDIT_CARD:
-            return f"your bank data still shows payments{days}"
-        return f"your bank data shows {value_text(record)}{days}"
-    return f"you told me {value_text(record)}" + (f" (from {start})" if start else "")
-
-
-def _last_payment(ledger: Ledger, record: MemoryRecord) -> date | None:
-    return max((row.date for row in ledger.rows() if row.txn_id in record.source), default=None)
+    if record.type is not FactType.OBSERVED:
+        return f"you told me {value_text(record)}" + (f" (from {start})" if start else "")
+    last = max((row.date for row in ledger.rows if row.txn_id in record.source), default=None)
+    days = f" ({start} to {day_text(last)})" if start and last else ""
+    if split_key(record.key)[0] is Family.CREDIT_CARD:
+        return f"your bank data still shows payments{days}"
+    return f"your bank data shows {value_text(record)}{days}"
 
 
 def fact_text(ledger: Ledger, records: Sequence[MemoryRecord], *, brief: bool = False) -> str:
-    """What one key says now, then what is scheduled, then the value before. `brief` keeps only the first."""
+    """What one key says now, then what is scheduled, then the value before. `brief` leaves out the history."""
     parts = []
-    conflict = newest(records, Status.CONFLICT)
     current = newest(records, Status.CURRENT)
     ended = newest(records, Status.CANCELLED)
     scheduled = newest(records, Status.SCHEDULED)
     before = newest(records, Status.SUPERSEDED)
+    conflict = newest(records, Status.CONFLICT)
     subject = noun(records[0].key)
     if conflict:
         parts.append(conflict_text(ledger, records))
@@ -216,10 +212,11 @@ def fact_text(ledger: Ledger, records: Sequence[MemoryRecord], *, brief: bool = 
     elif ended:
         since = f" since {day_text(ended.valid_from)}" if ended.valid_from else ""
         parts.append(f"{subject} is {value_text(ended)}{since}{'' if brief else _origin(ended)}.")
-    if scheduled:
-        start = f" from {day_text(scheduled.valid_from)}" if scheduled.valid_from and not scheduled.due else ""
-        verb = "is scheduled to be" if not scheduled.due else "is scheduled:"
-        parts.append(f"{subject} {verb} {value_text(scheduled)}{start}{_due(scheduled)}.")
+    if scheduled and scheduled.due:
+        parts.append(f"{subject} is scheduled: {value_text(scheduled)}{_due(scheduled)}.")
+    elif scheduled:
+        start = f" from {day_text(scheduled.valid_from)}" if scheduled.valid_from else ""
+        parts.append(f"{subject} is scheduled to be {value_text(scheduled)}{start}.")
     if before and not parts:
         until = f" until {day_text(before.valid_to)}" if before.valid_to else ""
         parts.append(f"{subject} was {value_text(before)}{until}. I have nothing newer.")
@@ -251,13 +248,12 @@ def recall(call: QueryCall, ledger: Ledger) -> QueryResult:
     facts = found.facts
     ranked = sorted(facts, key=lambda key: min(_ORDER.index(r.status) for r in facts[key]))
     lines: list[str] = []
-    shown: list[str] = []
     for key in ranked:
         line = fact_text(ledger, facts[key], brief=len(ranked) > 2)
-        if shown and sum(map(len, lines)) + len(line) > _MAX_LENGTH:
+        if lines and sum(map(len, lines)) + len(line) > _MAX_LENGTH:
             break
-        shown.append(key)
         lines.append(line)
+    shown, rest = ranked[: len(lines)], ranked[len(lines) :]
     running = [r for key in ranked if (r := newest(facts[key], Status.CURRENT))]
     amounts = [r.value for r in running if not isinstance(r.value, str)]
     families = {split_key(key)[0] for key in ranked}
@@ -265,7 +261,7 @@ def recall(call: QueryCall, ledger: Ledger) -> QueryResult:
     if len(amounts) > 1 and len(families) == 1 and families <= MONTHLY:
         lines.append(f"The current ones come to {rupees(sum(amounts) * 100)} a month together.")
         values.append(float(sum(amounts)))
-    if rest := ranked[len(shown) :]:
+    if rest:
         more = listed([noun(key) for key in rest[:3]])
         lines.append(f"I also have {len(rest)} more, including {more}." if len(rest) > 3 else f"I also have {more}.")
     around = [found.nearest, *lines, found.left_out]
