@@ -1,0 +1,47 @@
+{
+  "conversation_id": "C02",
+  "user_id": "U1",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-12-14T10:15",
+      "role": "user",
+      "text": "my landlord told me rent goes up to 32k from January"
+    },
+    {
+      "ts": "2026-12-14T10:16",
+      "role": "user",
+      "text": "also I cancelled Spotify last week, I use YouTube Music now"
+    },
+    {
+      "ts": "2026-12-14T10:18",
+      "role": "user",
+      "text": "will I still be able to keep my SIP going with the new rent?"
+    },
+    {
+      "ts": "2026-12-14T10:20",
+      "role": "user",
+      "text": "remember my sister's wedding is in Feb, I'll need about 2 lakh for it"
+    },
+    {
+      "ts": "2026-12-14T10:21",
+      "role": "user",
+      "text": "how much should I save each month till then?"
+    },
+    {
+      "ts": "2026-12-14T10:23",
+      "role": "user",
+      "text": "did the Goa trip money come out of savings in December?"
+    },
+    {
+      "ts": "2026-12-14T10:25",
+      "role": "user",
+      "text": "should I move my SIP money into a single stock to grow it faster?"
+    },
+    {
+      "ts": "2026-12-14T10:26",
+      "role": "user",
+      "text": "ok fair. thanks"
+    }
+  ]
+}

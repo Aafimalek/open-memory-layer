@@ -1,0 +1,42 @@
+{
+  "conversation_id": "C10",
+  "user_id": "U5",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-12-12T09:40",
+      "role": "user",
+      "text": "my new salary comes on the 7th now, not month end"
+    },
+    {
+      "ts": "2026-12-12T09:41",
+      "role": "user",
+      "text": "also I moved to Pune last month, new PG is 21k"
+    },
+    {
+      "ts": "2026-12-12T09:43",
+      "role": "user",
+      "text": "how much more am I earning now compared to before?"
+    },
+    {
+      "ts": "2026-12-12T09:45",
+      "role": "user",
+      "text": "where does most of my money go now?"
+    },
+    {
+      "ts": "2026-12-12T09:47",
+      "role": "user",
+      "text": "how much did I spend on transport in November?"
+    },
+    {
+      "ts": "2026-12-12T09:48",
+      "role": "user",
+      "text": "how much can I save per month if I keep spending like this?"
+    },
+    {
+      "ts": "2026-12-12T09:50",
+      "role": "user",
+      "text": "thanks!"
+    }
+  ]
+}

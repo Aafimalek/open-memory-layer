@@ -1,0 +1,47 @@
+{
+  "conversation_id": "C01",
+  "user_id": "U1",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-09-08T19:02",
+      "role": "user",
+      "text": "hey, can you tell me how much I spent on food in August?"
+    },
+    {
+      "ts": "2026-09-08T19:03",
+      "role": "user",
+      "text": "ok that's a lot. I pay my landlord Rajesh 28k rent every month btw"
+    },
+    {
+      "ts": "2026-09-08T19:05",
+      "role": "user",
+      "text": "ugh this Mumbai rain is awful today"
+    },
+    {
+      "ts": "2026-09-08T19:06",
+      "role": "user",
+      "text": "I'm planning a trip to Goa in December, want to keep around 40k aside for it"
+    },
+    {
+      "ts": "2026-09-08T19:08",
+      "role": "user",
+      "text": "how much do I usually have left at month end?"
+    },
+    {
+      "ts": "2026-09-08T19:09",
+      "role": "user",
+      "text": "I think maybe I'll switch to Prime instead of Netflix someday, not sure"
+    },
+    {
+      "ts": "2026-09-08T19:10",
+      "role": "user",
+      "text": "what subscriptions am I paying for right now?"
+    },
+    {
+      "ts": "2026-09-08T19:12",
+      "role": "user",
+      "text": "cool thanks"
+    }
+  ]
+}
