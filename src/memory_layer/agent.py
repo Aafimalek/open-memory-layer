@@ -78,7 +78,7 @@ class Agent:
         llm: LLM,
         store: Store,
         log: Callable[[str, int], None],
-        on_forget: Callable[[tuple[str, ...]], None] = lambda terms: None,
+        on_forget: Callable[[tuple[str, ...]], object] = lambda terms: None,
     ) -> None:
         """`log` gets the user and the token count of every call. `on_forget` gets words that must not
         survive in caches, such as the payee's name and the amounts."""
@@ -180,9 +180,7 @@ def _problem(reply: str, brief: Brief, sources: Sequence[str]) -> str:
     if not reply:
         return "It was empty."
     if made_up := unsupported_numbers(reply, sources):
-        return (
-            f"It used {', '.join(f'{n:g}' for n in made_up)}, which no finding holds. Copy numbers exactly."
-        )
+        return f"It used {', '.join(f'{n:g}' for n in made_up)}, which no finding holds. Copy numbers exactly."
     folded = f" {reply.casefold()} "
     for phrases in brief.must_say:
         if not any(phrase in folded for phrase in phrases):

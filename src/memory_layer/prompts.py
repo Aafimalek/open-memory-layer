@@ -14,8 +14,8 @@ intent:
 forget_topic: for forget only, the topic in the user's words, such as "car loan". Else null.
 
 calls: 1 to 3 functions that fetch the answer. Empty for statement, forget, and chat. Fill only the fields named.
-- recall(key): a stored fact, its status, and planned changes. Use for salary, payday, rent (now or in future), employer, \
-city, EMI, who pays, subscriptions, cards, goals, expected income, preferences, permissions
+- recall(key): a stored fact, its status, and planned changes. Use for salary, payday, rent (now or later), \
+employer, city, EMI, who pays, subscriptions, cards, goals, expected income, preferences, permissions
 - spend(category, period): total spent. Put a payee or item such as "broadband" in text instead of category
 - top_categories(period, n): where the money goes, biggest costs
 - typical_month(category): average month
