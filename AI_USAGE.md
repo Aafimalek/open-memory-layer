@@ -4,12 +4,14 @@
 
 **What it did**
 
-- Read the brief, profiled the data, and proposed two designs with their trade-offs.
+- Profiled the data and proposed two designs with their trade-offs.
 - Wrote the code, tests, and documents in this repo, working from a plan that I approved.
 - Worked in parallel. One session owned the shared types, the agent, and integration. Five helper sessions built the categoriser, projection and forgetting, writer and gate, query functions, and synthetic users, each on its own branch.
-- Opened every change as a pull request into `development`, with CI checks.
+- Opened every change as a pull request into `development`, with CI checks. I approved the changes.
 
-**What I decided**
+**What I did**
+
+I read the brief, set the scope, reviewed the plan, and made these decisions:
 
 - Rebuilding memory from evidence instead of editing it in place.
 - A strict cutoff at 20 December for the probes.
