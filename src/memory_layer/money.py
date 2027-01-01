@@ -18,7 +18,7 @@ _SCALE = {
 _NUMBER = re.compile(
     r"(?<![\w.])(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*("
     + "|".join(sorted(_SCALE, key=len, reverse=True))
-    + r")?\b",
+    + r")?(?:rs|inr)?\b",
     re.IGNORECASE,
 )
 
