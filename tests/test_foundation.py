@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
@@ -125,3 +126,13 @@ def test_reset_keeps_markers_and_nothing_else() -> None:
     assert store.claims("U1") == []
     assert store.markers("U1") == [first]
     assert store.markers("U2") == []
+
+
+def test_deleted_claims_leave_no_trace_in_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "memory.db"
+    store = Store(path)
+    store.add_claims("U1", [claim("loan:unusualname")])
+    assert b"unusualname" in path.read_bytes()
+    store.delete_claims("U1", ["loan:unusualname"])
+    store.close()
+    assert b"unusualname" not in path.read_bytes()
