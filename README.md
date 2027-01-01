@@ -65,6 +65,9 @@ The cost is that a bank row that arrives late can change past versions. At scale
 | `agent.py`, `context.py`, `prompts.py` | Plan, compute, explain, check |
 | `llm.py` | One interface, an OpenAI-compatible adapter, a cache, and a stub |
 | `replay.py`, `export.py` | The run order and the output files |
+| `ledger.py` | Input files and the SQLite store |
+| `models.py` | The shared types |
+| `naming.py`, `money.py`, `when.py` | Keys from names, amounts from text, dates from phrases |
 
 ## Categories and observed facts
 
@@ -102,7 +105,7 @@ When a question touches a conflict, code checks that the reply mentions it.
 
 ## Forgetting
 
-Deleting needs two signals: the model reads the message as a forget request, and the user's words hold a forget verb. Then `forget(user_id, topic)` does three things:
+Deleting needs two signals: the model reads the message as a forget request, and the user's words hold a forget verb. Then `forget(store, user_id, topic, at)` does three things. It is the brief's `forget(user_id, topic)` with the database and the time of the request passed in.
 
 1. It deletes the claims about the topic.
 2. It adds a marker that survives later runs. The marker holds a hash of the payee, not the name.
