@@ -221,5 +221,5 @@ def test_the_same_request_on_the_next_run_removes_nothing_more() -> None:
         store.add_claims("P", [told("C1#1", "goal:goa_trip", 40_000), told("C1#2", "goal:trip", 90_000)])
         store.delete_claims("P", [k for k in ("goal:goa_trip",) if store.markers("P")])
         forgetting.forget(store, "P", "goa trip", datetime(2029, 8, 11, 10))
-        left.append({r.key for r in store.records("P")})
+        left.append({r.key for r in refresh(store, "P", datetime(2029, 8, 12, 10))})
     assert left == [{"goal:trip"}, {"goal:trip"}]
