@@ -219,15 +219,15 @@ def test_a_stated_end_leaves_no_inferred_record() -> None:
         ]
 
 
-def test_goals_are_current_and_expected_income_waits_for_its_day() -> None:
+def test_goals_are_current_and_expected_income_starts_on_its_day() -> None:
     said, due = date(2031, 4, 2), date(2031, 6, 1)
-    bonus = claim("expected_income:bonus", 80_000, said, due=due)
+    bonus = claim("expected_income:bonus", 80_000, said, due, due=due)
     goal = claim("goal:scooter", 95_000, said, due=due)
-    assert [(r.key, r.status, r.due) for r in view([bonus, goal], due)] == [
+    assert [(r.key, r.status, r.due) for r in view([bonus, goal], date(2031, 5, 31))] == [
         ("expected_income:bonus", Status.SCHEDULED, due),
         ("goal:scooter", Status.CURRENT, due),
     ]
-    assert [r.status for r in view([bonus, goal], date(2031, 6, 2))] == [Status.CURRENT, Status.CURRENT]
+    assert [r.status for r in view([bonus, goal], due)] == [Status.CURRENT, Status.CURRENT]
 
 
 def test_money_left_needs_salary_an_emi_and_no_dispute() -> None:

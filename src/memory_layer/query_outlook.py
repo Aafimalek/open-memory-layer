@@ -10,16 +10,14 @@ from memory_layer.query_base import (
     QueryResult,
     Selection,
     balance_at,
-    complete_months,
     day_text,
     listed,
-    months_text,
     net_flow,
     over_months,
     total,
     window,
 )
-from memory_layer.query_facts import amount_of, current_salary, money, versions_of
+from memory_layer.query_facts import amount_of, current_salary, money, usual_months, versions_of
 from memory_layer.query_recall import (
     due_text,
     facts_for,
@@ -32,10 +30,10 @@ from memory_layer.when import month_end, resolve_period
 
 def _left_each_month(ledger: Ledger) -> tuple[float, str] | None:
     """Money in minus money out in an average complete month. Like a balance, it counts forgotten rows too."""
-    months = complete_months(ledger, None)
+    months, span = usual_months(ledger)
     if not months:
         return None
-    return round(net_flow(ledger, over_months(months)) / len(months)) / 100, months_text(months)
+    return round(net_flow(ledger, over_months(months)) / len(months)) / 100, span
 
 
 def what_if(call: QueryCall, ledger: Ledger) -> QueryResult:

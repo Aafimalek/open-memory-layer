@@ -57,6 +57,25 @@ def current_salary(ledger: Ledger) -> float | None:
     return amount_of(newest(versions_of(ledger, Family.SALARY_AMOUNT), Status.CURRENT))
 
 
+def usual_months(ledger: Ledger) -> tuple[list[date], str]:
+    """Complete months that look like the user's life now, and how to describe them.
+
+    After a new salary or rent, older months would give an average that no month has any more.
+    """
+    months = complete_months(ledger, None)
+    changes = [
+        now.valid_from
+        for key in (Family.SALARY_AMOUNT, Family.RENT_AMOUNT)
+        if len(versions := versions_of(ledger, key)) > 1
+        and (now := newest(versions, Status.CURRENT))
+        and now.valid_from
+    ]
+    since = [m for m in months if changes and m >= max(changes).replace(day=1)]
+    if not since or since == months:
+        return months, months_text(months) if months else ""
+    return since, f"{months_text(since)}, since your salary or rent last changed"
+
+
 def _needed_salary(ledger: Ledger) -> float:
     salary = current_salary(ledger)
     if salary:

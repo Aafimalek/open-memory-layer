@@ -26,7 +26,7 @@ from memory_layer.query_base import (
     total,
     window,
 )
-from memory_layer.query_facts import annual_cost, avg_payment, income_change, share_of_income
+from memory_layer.query_facts import annual_cost, avg_payment, income_change, share_of_income, usual_months
 from memory_layer.query_match import select
 from memory_layer.query_outlook import saving_needed, what_if
 from memory_layer.query_recall import recall
@@ -111,7 +111,7 @@ def _typical_month(call: QueryCall, ledger: Ledger) -> QueryResult:
 def _top_categories(call: QueryCall, ledger: Ledger) -> QueryResult:
     """Ranks every outflow, then living costs alone. With no period it ranks the average month."""
     typical = call.period is None or call.period.kind == "all"
-    months = complete_months(ledger, None) if typical else []
+    months, span = usual_months(ledger) if typical else ([], "")
     days = over_months(months) if months else window(ledger, call.period)
     chosen = Selection(direction="debit")
     order = "GROUP BY category ORDER BY SUM(amount_paise) DESC, category"
@@ -122,7 +122,7 @@ def _top_categories(call: QueryCall, ledger: Ledger) -> QueryResult:
     top = min(max(call.n or 3, 1), 5)
     every = ranked[:top]
     living = [(category, paise) for category, paise in ranked if category not in NOT_LIVING_COSTS][:top]
-    when = f"in an average month, {months_text(months)}," if months else days.text
+    when = f"in an average month ({span})" if months else days.text
     lines = [f"Your biggest outflows {when} were {_ranking(every)}."]
     if living:
         lines.append(f"Without EMIs, investments and card payments, they were {_ranking(living)}.")
@@ -154,6 +154,9 @@ def _avg_month_end(call: QueryCall, ledger: Ledger) -> QueryResult:
     if spec and spec.kind == "day":
         spec = spec.model_copy(update={"kind": "month"})
     days = window(ledger, spec)
+    usual = complete_months(ledger, None) if spec is None or spec.kind == "all" else []
+    if usual:  # "usually" is about months that have ended
+        days = over_months(usual)
     closing = [found for month in days.months() if (found := balance_at(ledger, month_end(month)))]
     mean = round(sum(balance for balance, _ in closing) / len(closing))
     line = f"Your month-end balance averaged {rupees(mean)} over {count_text(len(closing), 'month')}, {days.text}."
@@ -188,6 +191,7 @@ def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
     days = window(ledger, call.period)
     _, count = total(ledger, chosen, days)
     if not count:
+        chosen = replace(chosen, note=None)
         return answer_from(call, ledger, chosen, days, [f"I found no transactions{scope} {days.text}."], [])
     latest = [r[0] for r in fetch(ledger, chosen, days, "txn_id", f"ORDER BY date DESC, seq DESC LIMIT {MAX_ROWS}")]
     rows = {r.txn_id: r for r in ledger.rows()}

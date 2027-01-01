@@ -108,11 +108,14 @@ def test_top_categories_with_and_without_loans() -> None:
 
 def test_balances() -> None:
     book = ledger(ROWS)
+    july_to_september = month(7).model_copy(update={"kind": "month_range", "end_year": 2026, "end_month": 9})
     assert ask(book, QueryName.BALANCE_ON, period=month(7)).values == (125_600.0,)
     now = ask(book, QueryName.BALANCE_ON, period=month(9))
     assert now.values == (156_549.5,)
     assert "September 2026 is not over" in said(now)
-    average = ask(book, QueryName.AVG_MONTH_END)
+    usual = ask(book, QueryName.AVG_MONTH_END)
+    assert usual.values == (137_700.0,)  # July and August only, September has not ended
+    average = ask(book, QueryName.AVG_MONTH_END, period=july_to_september)
     assert average.values == pytest.approx((143_983.17, 156_549.5))
     assert "For September 2026 this uses the latest balance, ₹1,56,549.50 on 15 Sep 2026" in said(average)
 

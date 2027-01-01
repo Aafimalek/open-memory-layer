@@ -231,3 +231,20 @@ def test_avg_payment_for_cash_rent_uses_what_the_user_said() -> None:
     result = ask(ledger(rows, records=[told("rent_amount", 8_000)]), QueryName.AVG_PAYMENT, key="rent_amount")
     assert result.values == (8_000.0,)
     assert "I see no bank payments for rent" in said(result)
+
+
+def test_what_is_left_ignores_months_before_a_raise() -> None:
+    """Pay went from 50,000 to 80,000 in September. July and August say nothing about a month now."""
+    rows: list[Row] = []
+    for m, pay in ((7, 50_000), (8, 50_000), (9, 80_000), (10, 80_000)):
+        rows += [
+            (f"2026-{m:02d}-01", "NEFT CR-VELTRIX LTD-SALARY", pay, Category.SALARY),
+            (f"2026-{m:02d}-09", "UPI/1/ZOMATO/z@x/Payment", -10_000, Category.FOOD),
+        ]
+    facts = [
+        fact("salary_amount", 50_000, Status.SUPERSEDED, valid_to=date(2026, 8, 31)),
+        fact("salary_amount", 80_000, valid_from=date(2026, 9, 1)),
+    ]
+    result = ask(ledger(rows, as_of=date(2026, 10, 31), records=facts), QueryName.WHAT_IF)
+    assert result.values == (70_000.0,)
+    assert "since your salary or rent last changed" in said(result)

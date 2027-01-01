@@ -100,7 +100,8 @@ def test_money_ahead_has_a_due_date_in_the_future(family: Family, tense: str | N
     march = {"kind": "month", "month": 3, "tense": tense}
     claim = accepted(draft(family, "course fees", 80_000, when=march), "80k for course fees in March")
     assert (claim.key, claim.value) == (f"{family}:course_fees", 80_000)
-    assert (claim.effective_from, claim.due) == (date(2026, 12, 14), date(2027, 3, 1))
+    starts = date(2027, 3, 1) if family is Family.EXPECTED_INCOME else date(2026, 12, 14)
+    assert (claim.effective_from, claim.due) == (starts, date(2027, 3, 1))
 
 
 def test_a_goal_without_an_amount_is_still_a_goal() -> None:
