@@ -40,149 +40,177 @@ class CategoriseStats:
     """Payees the model gave no usable category for. Their rows became `other`."""
 
 
-def _words(pattern: str) -> re.Pattern[str]:
+def _words(phrases: str) -> re.Pattern[str]:
+    """Matches any of the comma-separated phrases, each a small regex, as whole words."""
+    pattern = "|".join(phrase.strip() for phrase in phrases.split(","))
     return re.compile(rf"(?<!\w)(?:{pattern})(?!\w)")
 
 
-_SALARY = _words("SALARY|SAL|PAYROLL|WAGES|STIPEND")
-_COMPANY_RAIL = _words("NEFT|RTGS|NACH|ACH|CMS")
-_NOT_PAY = _words("INTEREST|INT|DIVIDEND|DIV|REFUND|CASHBACK|RENT|REVERSAL|MATURITY|REDEMPTION")
-_FINAL_PAY = _words("FNF|F ?& ?F|FULL (?:AND|&) FINAL|SETTLEMENT|GRATUITY")
+_SALARY = _words("SALARY, SAL, PAYROLL, WAGES, STIPEND")
+_COMPANY_RAIL = _words("NEFT, RTGS, NACH, ACH, CMS")
+_NOT_PAY = _words("INTEREST, INT, DIVIDEND, DIV, REFUND, CASHBACK, RENT, REVERSAL, MATURITY, REDEMPTION")
+_FINAL_PAY = _words("FNF, F ?& ?F, FULL (?:AND|&) FINAL, SETTLEMENT, GRATUITY")
 
-# In both lists the first match wins, so the more specific category comes first.
-_PURPOSES = (
-    (Category.ATM, _words(r"ATM(?! (?:CARD|FEES?|CHARGES?|CHGS?)\b)|ATW|NWD|CASH (?:WDL|WITHDRAWAL)")),
-    (Category.EMI, _words(r"EMI|LOAN(?! TO\b)")),
-    (Category.RENT, _words(r"(?<!LOCKER )RENT(?! (?:AN?|THE|DEPOSIT|ADVANCE)\b)")),
-    (
-        Category.CARD_PAYMENT,
-        _words("(?:CREDIT|CR) ?CARD|CC (?:PAYMENT|PYMT|BILL)|(?<!DEBIT )CARD (?:PAYMENT|PYMT|PMT|BILL|DUES|AUTOPAY)"),
-    ),
-    (Category.INVESTMENT, _words("SIP|MF|MUTUAL FUNDS?|ELSS|NPS|PPF|(?:FIXED|RECURRING) DEPOSIT")),
-    (Category.SUBSCRIPTION, _words("SUBSCRIPTION|MEMBERSHIP|GYM")),
-    (
-        Category.UTILITIES,
-        _words(
-            "ELECTRICITY|BROADBAND|POSTPAID|PREPAID|DTH|FIBERNET|PIPED GAS|LPG|"
-            "(?:WATER|GAS|POWER|MOBILE|PHONE|TELEPHONE|INTERNET|WIFI) BILL|(?:MOBILE|PHONE) RECHARGE"
-        ),
-    ),
-)
+# What the payment was for. In both dicts the first match wins, so the more specific category comes first.
+_PURPOSES = {
+    Category.ATM: _words(r"ATM(?! (?:CARD|FEES?|CHARGES?|CHGS?)\b), ATW, NWD, CASH (?:WDL|WITHDRAWAL)"),
+    Category.EMI: _words(r"EMI, LOAN(?! TO\b)"),
+    Category.RENT: _words(r"(?<!LOCKER )RENT(?! (?:AN?|THE|DEPOSIT|ADVANCE)\b)"),
+    Category.CARD_PAYMENT: _words("""
+        (?:CREDIT|CR) ?CARD, CC (?:PAYMENT|PYMT|BILL),
+        (?<!DEBIT )CARD (?:PAYMENT|PYMT|PMT|BILL|DUES|AUTOPAY)
+    """),
+    Category.INVESTMENT: _words("SIP, MF, MUTUAL FUNDS?, ELSS, NPS, PPF, (?:FIXED|RECURRING) DEPOSIT"),
+    Category.SUBSCRIPTION: _words("SUBSCRIPTION, MEMBERSHIP, GYM"),
+    Category.UTILITIES: _words("""
+        ELECTRICITY, BROADBAND, POSTPAID, PREPAID, DTH, FIBERNET, PIPED GAS, LPG,
+        (?:WATER|GAS|POWER|MOBILE|PHONE|TELEPHONE|INTERNET|WIFI) BILL, (?:MOBILE|PHONE) RECHARGE
+    """),
+}
 # Says how a bill was paid, not what it was for, so a known merchant beats it.
-_BILL_RAIL = _words("BILL ?PAY|BILL PAYMENT|BBPS")
+_BILL_RAIL = _words("BILL ?PAY, BILL PAYMENT, BBPS")
 
 # "Amazon Prime" and "Swiggy Instamart" must be tried before "Amazon" and "Swiggy".
-_MERCHANTS = (
-    (
-        Category.SUBSCRIPTION,
-        _words(
-            "NETFLIX|SPOTIFY|HOTSTAR|JIOHOTSTAR|DISNEY|SONYLIV|SONY LIV|ZEE 5|JIOCINEMA|AMAZON PRIME|PRIME VIDEO|"
-            "YOUTUBE|JIOSAAVN|GAANA|AUDIBLE|KINDLE UNLIMITED|APPLE COM / BILL|ICLOUD|GOOGLE ONE|OPENAI|CHATGPT|"
-            "LINKEDIN|CULTFIT|CULT FIT"
-        ),
-    ),
-    (
-        Category.GROCERIES,
-        _words(
-            "BIGBASKET|BIG BASKET|BLINKIT|ZEPTO|DMART|D MART|AVENUE SUPERMARTS|NATURES BASKET|JIOMART|INSTAMART|"
-            "SWIGGY INSTAMART|AMAZON FRESH|FLIPKART MINUTES|RELIANCE FRESH|RELIANCE SMART|MORE SUPERMARKET|SPENCERS|"
-            "STAR BAZAAR|RATNADEEP|LICIOUS|COUNTRY DELIGHT|MILKBASKET"
-        ),
-    ),
-    (
-        Category.FOOD,
-        _words(
-            "ZOMATO|SWIGGY|DOMINOS|MCDONALDS|KFC|PIZZA HUT|BURGER KING|SUBWAY|STARBUCKS|CHAAYOS|CHAI POINT|"
-            "CAFE COFFEE DAY|THIRD WAVE COFFEE|BLUE TOKAI|HALDIRAMS?|BIKANERVALA|FAASOS|EATCLUB|EATSURE|WOW MOMO|"
-            "BARBEQUE NATION"
-        ),
-    ),
-    (
-        Category.SHOPPING,
-        _words(
-            "AMAZON|FLIPKART|MYNTRA|AJIO|MEESHO|NYKAA|SNAPDEAL|TATA CLIQ|FIRSTCRY|LENSKART|DECATHLON|CROMA|"
-            "VIJAY SALES|RELIANCE DIGITAL|RELIANCE TRENDS|IKEA|PEPPERFRY|SHOPPERS STOP|PANTALOONS|WESTSIDE|"
-            "LIFESTYLE STORES|ZUDIO|ZARA|H ?& ?M|UNIQLO|CROSSWORD"
-        ),
-    ),
-    (
-        Category.TRANSPORT,
-        _words(
-            "UBER|OLA|OLACABS|RAPIDO|NAMMA YATRI|BLUSMART|IRCTC|REDBUS|ABHIBUS|MAKEMYTRIP|GOIBIBO|CLEARTRIP|IXIGO|"
-            "INDIGO|AIR INDIA|AKASA AIR|SPICEJET|DMRC|DELHI METRO|METRO RAIL|FASTAG|INDIAN OIL|INDIANOIL|IOCL|"
-            "BHARAT PETROLEUM|BPCL|HINDUSTAN PETROLEUM|HPCL"
-        ),
-    ),
-    (
-        Category.INVESTMENT,
-        _words("ZERODHA|GROWW|UPSTOX|KUVERA|INDMONEY|SMALLCASE|ANGEL ONE|ANGELONE|ETMONEY|PAYTM MONEY"),
-    ),
-    (Category.CARD_PAYMENT, _words("CRED")),
-    (
-        Category.UTILITIES,
-        _words(
-            "MSEDCL|MAHADISCOM|BESCOM|BSES|TATA POWER|TORRENT POWER|ADANI ELECTRICITY|TANGEDCO|TNEB|KSEB|UPPCL|"
-            "WBSEDCL|CESC|PSPCL|JIOFIBER|JIO|AIRTEL|VODAFONE|BSNL|MTNL|HATHWAY|TATA PLAY|TATA SKY|DISH TV|INDANE|"
-            "HP GAS|BHARAT GAS|MAHANAGAR GAS|INDRAPRASTHA GAS"
-        ),
-    ),
-)
+_MERCHANTS = {
+    Category.SUBSCRIPTION: _words("""
+        NETFLIX, SPOTIFY, HOTSTAR, JIOHOTSTAR, DISNEY, SONYLIV, SONY LIV, ZEE 5, JIOCINEMA, AMAZON PRIME, PRIME VIDEO,
+        YOUTUBE, JIOSAAVN, GAANA, AUDIBLE, KINDLE UNLIMITED, APPLE COM / BILL, ICLOUD, GOOGLE ONE, OPENAI, CHATGPT,
+        LINKEDIN, CULTFIT, CULT FIT
+    """),
+    Category.GROCERIES: _words("""
+        BIGBASKET, BIG BASKET, BLINKIT, ZEPTO, DMART, D MART, AVENUE SUPERMARTS, NATURES BASKET, JIOMART, INSTAMART,
+        SWIGGY INSTAMART, AMAZON FRESH, FLIPKART MINUTES, RELIANCE FRESH, RELIANCE SMART, MORE SUPERMARKET, SPENCERS,
+        STAR BAZAAR, RATNADEEP, LICIOUS, COUNTRY DELIGHT, MILKBASKET
+    """),
+    Category.FOOD: _words("""
+        ZOMATO, SWIGGY, DOMINOS, MCDONALDS, KFC, PIZZA HUT, BURGER KING, SUBWAY, STARBUCKS, CHAAYOS, CHAI POINT,
+        CAFE COFFEE DAY, THIRD WAVE COFFEE, BLUE TOKAI, HALDIRAMS?, BIKANERVALA, FAASOS, EATCLUB, EATSURE, WOW MOMO,
+        BARBEQUE NATION
+    """),
+    Category.SHOPPING: _words("""
+        AMAZON, FLIPKART, MYNTRA, AJIO, MEESHO, NYKAA, SNAPDEAL, TATA CLIQ, FIRSTCRY, LENSKART, DECATHLON, CROMA,
+        VIJAY SALES, RELIANCE DIGITAL, RELIANCE TRENDS, IKEA, PEPPERFRY, SHOPPERS STOP, PANTALOONS, WESTSIDE,
+        LIFESTYLE STORES, ZUDIO, ZARA, H ?& ?M, UNIQLO, CROSSWORD
+    """),
+    Category.TRANSPORT: _words("""
+        UBER, OLA, OLACABS, RAPIDO, NAMMA YATRI, BLUSMART, IRCTC, REDBUS, ABHIBUS, MAKEMYTRIP, GOIBIBO, CLEARTRIP,
+        IXIGO, INDIGO, AIR INDIA, AKASA AIR, SPICEJET, DMRC, DELHI METRO, METRO RAIL, FASTAG, INDIAN OIL, INDIANOIL,
+        IOCL, BHARAT PETROLEUM, BPCL, HINDUSTAN PETROLEUM, HPCL
+    """),
+    Category.INVESTMENT: _words("""
+        ZERODHA, GROWW, UPSTOX, KUVERA, INDMONEY, SMALLCASE, ANGEL ONE, ANGELONE, ETMONEY, PAYTM MONEY
+    """),
+    Category.CARD_PAYMENT: _words("CRED"),
+    Category.UTILITIES: _words("""
+        MSEDCL, MAHADISCOM, BESCOM, BSES, TATA POWER, TORRENT POWER, ADANI ELECTRICITY, TANGEDCO, TNEB, KSEB, UPPCL,
+        WBSEDCL, CESC, PSPCL, JIOFIBER, JIO, AIRTEL, VODAFONE, BSNL, MTNL, HATHWAY, TATA PLAY, TATA SKY, DISH TV,
+        INDANE, HP GAS, BHARAT GAS, MAHANAGAR GAS, INDRAPRASTHA GAS
+    """),
+}
 
 
 def categorise(rows: list[Transaction], llm: LLM) -> tuple[list[Transaction], CategoriseStats]:
     """Gives every row a category, in the same order. A model failure never stops the run."""
-    found = [_by_rule(row) for row in rows]
-    asked = ["" if category else _payee_text(row.description) for row, category in zip(rows, found, strict=True)]
-    payees = sorted({payee for payee in asked if payee})
+    rows = [replace(r, category=_by_rule(r)) for r in rows]
+    asked = [_payee_text(r.description) for r in rows if r.category is None]
+    asked = [payee for payee in asked if payee]
+    payees = sorted(set(asked))
     batches = [payees[i : i + BATCH_SIZE] for i in range(0, len(payees), BATCH_SIZE)]
     answers: dict[str, Category] = {}
     for batch in batches:
         answers |= _ask(llm, batch)
 
-    done = [
-        replace(row, category=category or answers.get(payee, Category.OTHER))
-        for row, category, payee in zip(rows, found, asked, strict=True)
-    ]
+    for i, row in enumerate(rows):
+        if row.category is None:
+            rows[i] = replace(row, category=answers.get(_payee_text(row.description), Category.OTHER))
     stats = CategoriseStats(
         total=len(rows),
-        by_llm_rows=sum(1 for payee in asked if payee),
+        by_llm_rows=len(asked),
         llm_payees=len(payees),
         llm_calls=len(batches),
         failed=len(payees) - len(answers),
     )
-    return _with_unnamed_salary(done), stats
+    salary: set[str] = set()
+    for user_id in {r.user_id for r in rows}:
+        salary |= {r.txn_id for r in _unnamed_salary(rows, user_id)}
+    return [replace(r, category=Category.SALARY) if r.txn_id in salary else r for r in rows], stats
 
 
-def _with_unnamed_salary(rows: list[Transaction]) -> list[Transaction]:
-    """Finds salary credits that carry no salary word, such as "NEFT CR-VELTRIX LTD-PAY JUL".
+# --- Rules on the wording
+
+
+def _by_rule(row: Transaction) -> Category | None:
+    """None means no rule is sure. Money in is salary or `other`, never a spending category."""
+    if looks_like_instruction(row.description) or looks_like_instruction(_clean(row.description)):
+        return Category.OTHER
+    merchant, purpose = _split(row.description)
+    if row.direction == "credit":
+        is_salary = _SALARY.search(purpose) and not _FINAL_PAY.search(purpose)
+        return Category.SALARY if is_salary else Category.OTHER
+    for category, words in _PURPOSES.items():
+        if words.search(purpose):
+            return category
+    for category, words in _MERCHANTS.items():
+        if words.search(merchant or purpose):
+            return category
+    return Category.UTILITIES if _BILL_RAIL.search(purpose) else None
+
+
+def purpose_words(narration: str) -> str:
+    """The upper-case words that may say what a payment was for.
+
+    In `UPI/<ref>/<MERCHANT>/<handle>/<note>` the merchant chose its own name, so "RENT A BOOK"
+    says nothing about rent. Only the note is returned for that form. Handles are always dropped.
+    """
+    return _split(narration)[1]
+
+
+def _split(narration: str) -> tuple[str, str]:
+    """Merchant name and purpose words. The merchant is empty when the form does not set it apart."""
+    form = re.match(r"UPI/(?:(?:DR|CR|P2[AMP])/)?\d+/([^/]+)(/.*)?$", narration.strip(), re.IGNORECASE)
+    if form:
+        return _clean(form[1]), _clean(form[2] or "")
+    return "", _clean(narration)
+
+
+def _clean(text: str) -> str:
+    """Upper-case words with one space between them. "/" stays, so a phrase cannot span two fields."""
+    text = re.sub(r"[^\s/]+@[^\s/]+|\bA/C\b", " ", text.upper())  # UPI handles and "A/C"
+    text = re.sub(r"['’]", "", text)
+    text = re.sub(r"\b([A-Z]{3,})(\d+)\b", r"\1 \2", text)  # "EMI77812" to "EMI 77812"
+    text = re.sub(r"[^A-Z0-9&/]+", " ", text)
+    return re.sub(r"\s*/\s*", " / ", text).strip()
+
+
+# --- Salary that does not say so
+
+
+def _unnamed_salary(rows: list[Transaction], user_id: str) -> list[Transaction]:
+    """One user's salary credits that carry no salary word, such as "NEFT CR-VELTRIX LTD-PAY JUL".
 
     An employer we already know from other rows settles it. Otherwise it is the largest steady
     monthly credit that came over a rail companies pay by.
     """
-    found: set[str] = set()
-    for user_id in {row.user_id for row in rows}:
-        mine = [r for r in rows if r.user_id == user_id and r.direction == "credit"]
-        salary = [r for r in mine if r.category is Category.SALARY]
-        unnamed: dict[str, list[Transaction]] = {}
-        for row in mine:
-            if row.category is Category.OTHER and _may_be_salary(row):
-                unnamed.setdefault(row.payee, []).append(row)
-        if salary:
-            usual = median(r.amount_paise for r in salary)
-            groups = [[r for r in unnamed.get(payee, []) if _steady(r, usual)] for payee in {r.payee for r in salary}]
-        else:
-            groups = [max(filter(_monthly, unnamed.values()), key=lambda g: g[-1].amount_paise, default=[])]
-        found |= {r.txn_id for group in groups for r in group}
-    return [replace(r, category=Category.SALARY) if r.txn_id in found else r for r in rows]
+    money_in = [r for r in rows if r.user_id == user_id and r.direction == "credit"]
+    salary = [r for r in money_in if r.category is Category.SALARY]
+    unnamed = [r for r in money_in if r.category is Category.OTHER and _may_be_salary(r)]
+    if salary:
+        employers = {r.payee for r in salary}
+        usual = median(r.amount_paise for r in salary)
+        return [r for r in unnamed if r.payee in employers and _steady(r, usual)]
+
+    by_payee: dict[str, list[Transaction]] = {}
+    for row in unnamed:
+        by_payee.setdefault(row.payee, []).append(row)
+    monthly = [group for group in by_payee.values() if _monthly(group)]
+    return max(monthly, key=lambda group: group[-1].amount_paise, default=[])
 
 
 def _may_be_salary(row: Transaction) -> bool:
-    return (
-        bool(row.payee and _COMPANY_RAIL.search(row.description.upper()))
-        and not _NOT_PAY.search(_clean(row.description))
-        and not _FINAL_PAY.search(_clean(row.description))
-        and not looks_like_instruction(row.description)
-    )
+    words = _clean(row.description)
+    if not row.payee or not _COMPANY_RAIL.search(row.description.upper()):
+        return False
+    return not (_NOT_PAY.search(words) or _FINAL_PAY.search(words) or looks_like_instruction(row.description))
 
 
 def _monthly(group: list[Transaction]) -> bool:
@@ -198,49 +226,7 @@ def _steady(row: Transaction, usual: float) -> bool:
     return abs(row.amount_paise - usual) <= 0.1 * usual
 
 
-def purpose_words(narration: str) -> str:
-    """The upper-case words that may say what a payment was for.
-
-    In `UPI/<ref>/<MERCHANT>/<handle>/<note>` the merchant chose its own name, so "RENT A BOOK"
-    says nothing about rent. Only the note is returned for that form. Handles are always dropped.
-    """
-    return _split(narration)[1]
-
-
-def _by_rule(row: Transaction) -> Category | None:
-    """None means no rule is sure. Money in is salary or `other`, never a spending category."""
-    if looks_like_instruction(row.description) or looks_like_instruction(_clean(row.description)):
-        return Category.OTHER
-    merchant, purpose = _split(row.description)
-    if row.direction == "credit":
-        is_salary = _SALARY.search(purpose) and not _FINAL_PAY.search(purpose)
-        return Category.SALARY if is_salary else Category.OTHER
-    return (
-        _first_match(_PURPOSES, purpose)
-        or _first_match(_MERCHANTS, merchant or purpose)
-        or (Category.UTILITIES if _BILL_RAIL.search(purpose) else None)
-    )
-
-
-def _first_match(rules: tuple[tuple[Category, re.Pattern[str]], ...], text: str) -> Category | None:
-    return next((category for category, pattern in rules if pattern.search(text)), None)
-
-
-def _split(narration: str) -> tuple[str, str]:
-    """Merchant name and purpose words. The merchant is empty when the form does not set it apart."""
-    form = re.match(r"UPI/(?:(?:DR|CR|P2[AMP])/)?\d+/([^/]+)(/.*)?$", narration.strip(), re.IGNORECASE)
-    if form:
-        return _clean(form[1]), _clean(form[2] or "")
-    return "", _clean(narration)
-
-
-def _clean(text: str) -> str:
-    """Upper-case words with one space between them. "/" stays, so a phrase cannot span two fields."""
-    text = re.sub(r"[^\s/]+@[^\s/]+|\bA/C\b", " ", text.upper())
-    text = re.sub(r"['’]", "", text)
-    text = re.sub(r"\b([A-Z]{3,})(\d+)\b", r"\1 \2", text)
-    text = re.sub(r"[^A-Z0-9&/]+", " ", text)
-    return re.sub(r"\s*/\s*", " / ", text).strip()
+# --- Unknown payees to the model
 
 
 def _payee_text(narration: str) -> str:
@@ -263,4 +249,5 @@ def _ask(llm: LLM, payees: list[str]) -> dict[str, Category]:
 
 
 def _folded(payee: str) -> str:
+    """Letters and digits only, because the model may change case or punctuation."""
     return re.sub(r"[^A-Z0-9]", "", payee.upper())
