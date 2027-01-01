@@ -6,6 +6,7 @@ bank evidence the marker covers, so the facts and anything derived from them can
 Matching compares two sets of words: those in the request, and those we can connect to a group of facts.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -98,6 +99,22 @@ def refresh(store: Store, user_id: str, as_of: datetime) -> list[MemoryRecord]:
     return records
 
 
+def forget_all_in(store: Store, user_id: str, request: str, at: datetime) -> list[ForgetResult]:
+    """Forgets the whole request as one topic, then each part, so "my car loan and Netflix" covers both.
+
+    A part that only says "EMI amount" comes last. By then the loan it belongs to is known.
+    """
+    parts = [request, *re.split(r",|;|\band\b|\baur\b|\bincluding\b", request, flags=re.IGNORECASE)]
+    topics = dict.fromkeys(part.strip() for part in parts if part.strip())
+    results = [forget(store, user_id, topic, at) for topic in sorted(topics, key=_names_no_loan)]
+    return [result for result in results if result.matched]
+
+
+def _names_no_loan(topic: str) -> bool:
+    """True for "the EMI amount". False for "car loan EMI", and for "all my loans", which means every one."""
+    return _words(topic) == {"loan"} and not re.search(r"\b(?:all|every|loans)\b", topic, re.IGNORECASE)
+
+
 def forget(store: Store, user_id: str, topic: str, at: datetime) -> ForgetResult:
     """Removes every version of a topic for one user and keeps it from being rebuilt.
 
@@ -108,6 +125,9 @@ def forget(store: Store, user_id: str, topic: str, at: datetime) -> ForgetResult
     words = _words(topic)
     if not words:
         return nothing
+    loans = [m for m in store.markers(user_id) if m.families == LOAN]
+    if loans and _names_no_loan(topic):  # "the EMI amount" of the loan just forgotten, not of another one
+        return ForgetResult(True, _labels(loans), ())
     rows = store.transactions(user_id, at.date())
     evidence = observe(rows, at.date()) + store.claims(user_id)
     groups = _groups(evidence, rows)

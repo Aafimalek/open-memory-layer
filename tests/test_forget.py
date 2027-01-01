@@ -222,3 +222,26 @@ def test_the_same_request_on_the_next_run_removes_nothing_more() -> None:
         forgetting.forget(store, "P", "goa trip", datetime(2029, 8, 11, 10))
         left.append({r.key for r in refresh(store, "P", datetime(2029, 8, 12, 10))})
     assert left == [{"goal:trip"}, {"goal:trip"}]
+
+
+@pytest.mark.parametrize(
+    "requests",
+    [
+        ["personal loan", "EMI amount and how many are left"],
+        ["personal loan, including the EMI amount"],
+        ["the EMI amount and everything about my personal loan"],
+    ],
+)
+def test_the_emi_amount_means_the_loan_just_named_and_not_every_loan(store: Store, requests: list[str]) -> None:
+    for request in requests:
+        assert forgetting.forget_all_in(store, "P", request, AT)
+    assert PERSONAL not in keys(store)
+    assert HOME in keys(store)
+
+
+def test_one_request_can_name_several_topics(store: Store) -> None:
+    forgetting.forget_all_in(store, "P", "my personal loan and my rent", AT)
+    assert not {PERSONAL, "rent_amount"} & keys(store)
+    assert HOME in keys(store)
+    forgetting.forget_all_in(store, "P", "all my loans", AT)
+    assert HOME not in keys(store)

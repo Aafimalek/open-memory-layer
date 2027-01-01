@@ -32,7 +32,7 @@ def write_exports(run: Run, folder: Path) -> None:
 
 
 def _record(record: MemoryRecord) -> dict[str, Any]:
-    shape = record.model_dump(mode="json")
+    shape = record.model_dump(mode="json", exclude={"label"})
     return {name: value for name, value in shape.items() if name not in ("due", "derived_from") or value}
 
 

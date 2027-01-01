@@ -5,28 +5,28 @@ Code decides what is forgotten, refuses advice and permissions, computes every f
 the reply. When the model fails that check twice, the computed lines are the reply.
 """
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from memory_layer.context import fit, unsupported_numbers
-from memory_layer.forget import ForgetResult, forget, refresh
+from memory_layer.forget import ForgetResult, forget_all_in, refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError
-from memory_layer.models import Category, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
+from memory_layer.models import Category, Family, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
 from memory_layer.money import rupees
 from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
-from memory_layer.query_base import FAMILY_CATEGORY, Ledger, search_words, words_in
-from memory_layer.query_recall import conflict_text, fact_text
+from memory_layer.query_base import FAMILY_CATEGORY, Ledger, forgot_text, search_words, words_in
+from memory_layer.query_recall import KINDS, conflict_text, fact_text
 from memory_layer.safety import asks_to_forget, looks_like_instruction, recommends_investment, wants_investment_pick
 
 LANGUAGE = "preference:language"
 MAX_CALLS = 3
 MAX_FACTS = 6
 MAX_EARLIER = 4
+LOAN_KIND_WORDS = {"PERSONAL", "HOME", "CAR", "EDUCATION", "GOLD"}
 
 # A reply must hold one phrase from each group that applies to it.
 SAYS_FORGOTTEN = ("forget", "forgot", "removed", "deleted")
@@ -49,10 +49,8 @@ class Brief:
     lines: list[str]
     facts: Sequence[str] = ()
     must_say: Sequence[tuple[str, ...]] = ()
-    echo: bool = False
-    """The reply may repeat the user's own numbers. Never true for a question: "it's 900, right?" may be wrong."""
     fixed: bool = False
-    """The wording is a safety matter. The model is used only to translate it."""
+    """Nothing to explain, or a safety matter. The model is used only to translate it."""
 
 
 class Agent:
@@ -83,9 +81,9 @@ class Agent:
             elif plan.intent == "investment_advice" or wants_investment_pick(text):
                 brief = _no_picks(ledger)
             elif plan.intent == "chat" and not plan.calls:
-                brief = Brief(["Happy to help. Ask me anything about your money."], echo=True)
+                brief = Brief(["Happy to help. Ask me anything about your money."], fixed=True)
             elif plan.intent == "statement" and not plan.calls:
-                brief = Brief(["Thanks for telling me."], echo=True)
+                brief = Brief(["Thanks for telling me."], fixed=True)
             else:
                 brief = _findings(ledger, plan.calls[:MAX_CALLS] or [_call(QueryName.RECALL, text=text)], text)
 
@@ -93,7 +91,7 @@ class Agent:
         reply = None
         if language or not brief.fixed:
             markers = self.store.markers(user_id)  # read again, because this message may have added one
-            allowed = [said for said in recent if not _mentions_forgotten(said, markers)]
+            allowed = [said for said in recent if not _forgotten_topics(said, markers)]
             reply = self._word(brief, language or "English", ledger, text, allowed)
         return Answer(reply or " ".join(brief.lines), used_template=reply is None)
 
@@ -102,7 +100,10 @@ class Agent:
         statuses: dict[str, dict[str, None]] = {}
         for record in ledger.records:
             if record.status is not Status.SUPERSEDED:
-                statuses.setdefault(record.key, {})[record.status] = None
+                known = statuses.setdefault(record.key, {})
+                if record.label in KINDS:
+                    known[record.label] = None
+                known[record.status] = None
         keys = ", ".join(f"{key} ({', '.join(found)})" for key, found in statuses.items())
         sections = [("Stored keys", [keys] if keys else [])]
         prompt, size = fit(PLANNER, Plan, f"{ledger.as_of:%A %d %B %Y}", sections, earlier, text)
@@ -114,14 +115,8 @@ class Agent:
 
     def _forget(self, ledger: Ledger, topic: str, text: str, as_of: datetime, earlier: Sequence[str]) -> Brief:
         """Deletes only when the model and a forget verb in the user's own words agree."""
-        done: list[ForgetResult] = []
-        if any(asks_to_forget(said) for said in [text, *earlier[-1:]]):
-            # The whole topic, then its parts, so "my car loan and Netflix" covers both.
-            parts = re.split(r",|;|\band\b|\baur\b", topic, flags=re.IGNORECASE)
-            for part in dict.fromkeys(p.strip() for p in [topic, *parts] if p.strip()):
-                result = forget(self.store, ledger.user_id, part, as_of)
-                if result.matched:
-                    done.append(result)
+        asked = any(asks_to_forget(said) for said in [text, *earlier[-1:]])
+        done = forget_all_in(self.store, ledger.user_id, topic, as_of) if asked else []
         if not done:
             question = "I haven't deleted anything, because I'm not sure what to forget. Which topic do you mean?"
             return Brief([question], fixed=True)
@@ -136,7 +131,8 @@ class Agent:
         system = REPLY.format(language=language)
         today = f"{ledger.as_of:%d %B %Y}"
         sections = [("Findings", brief.lines), ("Stored facts that may matter", brief.facts)]
-        sources = [today, *brief.lines, *brief.facts, *([text] if brief.echo else [])]
+        # The user's own numbers are no source: "my rent is 30k, right?" may be wrong.
+        sources = [today, *brief.lines, *brief.facts]
         for _ in range(2):
             prompt, size = fit(system, Reply, today, sections, earlier, text)
             self.log(ledger.user_id, size)
@@ -186,6 +182,8 @@ def _no_picks(ledger: Ledger) -> Brief:
 
 def _findings(ledger: Ledger, calls: Sequence[QueryCall], text: str) -> Brief:
     """Runs the calls and adds any disagreement about the topics in play, whether or not a call found it."""
+    if topics := _forgotten_topics(text, ledger.markers):  # the plan may point at another loan instead
+        return Brief([forgot_text(topics)], must_say=[SAYS_FORGOTTEN])
     lines = list(dict.fromkeys(line for call in calls for line in run(call, ledger).lines))
     must_say: list[tuple[str, ...]] = []
     for records in _in_play(ledger, calls, text, Status.CONFLICT):
@@ -196,6 +194,11 @@ def _findings(ledger: Ledger, calls: Sequence[QueryCall], text: str) -> Brief:
     if any("asked me to forget" in line for line in lines):
         must_say.append(SAYS_FORGOTTEN)
     related = _in_play(ledger, calls, text, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED)
+    for records in related:
+        value = str(records[-1].value)
+        if split_key(records[-1].key)[0] is Family.PREFERENCE and any(value in line for line in lines):
+            must_say.append((value.casefold(),))  # "Bengali" stays readable when the reply is in Bengali
+    related = [records for records in related if not records[-1].derived_from]  # a second figure for "what is left"
     facts = [fact_text(ledger, records, brief=True) for records in related[:MAX_FACTS]]
     return Brief(lines, [fact for fact in facts if fact not in " ".join(lines)], must_say)
 
@@ -224,14 +227,17 @@ def _call(fn: QueryName, text: str | None = None) -> QueryCall:
 # --- Forgetting
 
 
-def _mentions_forgotten(said: str, markers: Sequence[Marker]) -> bool:
-    """True when an earlier message would show the model a topic the user has since asked us to forget."""
+def _forgotten_topics(said: str, markers: Sequence[Marker]) -> list[str]:
+    """Labels of the forgotten topics a message names, by payee or by kind. "My home loan" is not "personal loan"."""
     words = words_in(said)
+    hashes = {subject_hash(marker.user_id, word.lower()) for marker in markers for word in words}
+    found = []
     for marker in markers:
-        hashes = {subject_hash(marker.user_id, word.lower()) for word in words}
-        if words_in(marker.label) <= words or marker.subject_hash in hashes:
-            return True
-    return False
+        label = words_in(marker.label)
+        names_other_kind = bool((words & LOAN_KIND_WORDS) - label)
+        if marker.subject_hash in hashes or (label <= words and not names_other_kind):
+            found.append(marker.label)
+    return list(dict.fromkeys(found))
 
 
 def _traces(records: Sequence[MemoryRecord], done: Sequence[ForgetResult]) -> set[str]:

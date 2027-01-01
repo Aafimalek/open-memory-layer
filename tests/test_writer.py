@@ -11,7 +11,7 @@ import tiktoken
 from memory_layer.forget import refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLMError, StubLLM, read_turn
-from memory_layer.models import Category, DraftClaim, DraftClaims, Family, Marker, Transaction, Turn
+from memory_layer.models import Category, DraftClaim, DraftClaims, Family, Marker, Op, Transaction, Turn
 from memory_layer.naming import brand
 from memory_layer.writer import draft_claims, remember
 from tests.test_gate import draft
@@ -164,3 +164,21 @@ def test_an_unnamed_loan_gets_the_lender_the_bank_shows(lenders: list[str], key:
     refresh(store, "A", now.ts)
     [claim] = remember(drafts(draft(Family.EMI_REMAINING, "personal loan", 14)), store, now, [])
     assert claim.key == key
+
+
+def test_a_note_that_adds_nothing_is_not_kept() -> None:
+    rows = [(month, "NETFLIX.COM SI") for month in (10, 11, 12)]
+    store = Store()
+    netflix = [
+        Transaction(f"T{m}", "A", date(2026, m, 5), text, 64_900, "debit", 0, Category.SUBSCRIPTION, "netflix")
+        for m, text in rows
+    ]
+    store.add_transactions(netflix)
+    now = turn(1, "I watch Netflix and Inkwell, and that payment stopped")
+    refresh(store, "A", now.ts)
+    known_service = draft(Family.OTHER, "Netflix", "in use")
+    new_service = draft(Family.OTHER, "Inkwell", "in use")
+    ends_nothing = draft(Family.OTHER, "payment", op=Op.END)
+    kept = remember(drafts(known_service, new_service, ends_nothing), store, now, [])
+    assert [claim.key for claim in kept] == ["other:inkwell"]
+    assert store.rejections() == [("C9#1", "adds_nothing"), ("C9#1", "adds_nothing")]

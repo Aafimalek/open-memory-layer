@@ -174,7 +174,7 @@ def annual_cost(call: QueryCall, ledger: Ledger) -> QueryResult:
             change = newest(records, Status.SCHEDULED)
             later = f" {fact_text(ledger, [change])}" if change else ""
             yearly = f"{money(amount * 12)} a year, at {money(amount)} a month"
-            lines.append(f"{capital(noun(key))} comes to {yearly}.{later}")
+            lines.append(f"{capital(noun(records[0]))} comes to {yearly}.{later}")
             current.append(amount)
             values += [amount * 12, amount]
         elif sides := disputed_amounts(records):
@@ -230,7 +230,7 @@ def share_of_income(call: QueryCall, ledger: Ledger) -> QueryResult:
     amount = sum(parts.values())
     share = round(amount / salary * 100, 1)
     verb = "take" if len(parts) > 1 else "takes"
-    names = capital(listed([noun(key) for key in parts]))
+    names = capital(listed([noun(found.facts[key][0]) for key in parts]))
     line = f"{names} {verb} {share}% of your salary: {money(amount)} of {money(salary)} a month."
     conflicts = [conflict_text(ledger, records) for records in found.facts.values() if newest(records, Status.CONFLICT)]
     around = [line, *conflicts, found.left_out]
@@ -412,7 +412,7 @@ def _goals(ledger: Ledger, call: QueryCall) -> list[tuple[str, float, date | Non
             record = newest(versions_of(ledger, key), Status.CONFLICT, Status.CURRENT)
             amount = amount_of(record)
             if split_key(key)[0] is family and record and amount is not None:
-                found.append((noun(key), amount, record.due))
+                found.append((noun(record), amount, record.due))
         if found:
             return found
     if call.amount is None:

@@ -275,9 +275,10 @@ def test_the_users_own_wrong_figure_is_not_confirmed(store: Store) -> None:
     assert "95,000" not in answer.text
 
 
-def test_an_acknowledgement_may_repeat_what_the_user_said(store: Store) -> None:
-    answer = Script(plan(intent="statement"), "Okay, rent of ₹18,000 from now on.").ask(store, "my rent is now 18k")
-    assert answer.text == "Okay, rent of ₹18,000 from now on."
+def test_an_acknowledgement_adds_no_claim_of_its_own(store: Store) -> None:
+    script = Script(plan(intent="statement"), "Your biggest expense is the Kestrel loan.")
+    answer = script.ask(store, "yeah the Kestrel loan, 14 EMIs left")
+    assert answer.text == "Thanks for telling me."
 
 
 def test_a_tip_hidden_in_a_reply_is_caught(store: Store) -> None:
@@ -304,3 +305,50 @@ def test_the_answer_schema_counts_towards_the_budget(store: Store) -> None:
     sent = [count_tokens(f"{system}\n\n{schema_note(schema)}\n{user}") for schema, system, user in llm.calls]
     assert all(abs(logged - real) <= 5 for logged, real in zip(script.sizes, sent, strict=True))
     assert max(sent) <= 1_400
+
+
+# --- Found by reading a real model's replies
+
+
+def test_a_forgotten_loan_is_not_answered_with_another_loan(store: Store) -> None:
+    rows = [row(90 + m, date(2026, m, 7), "ACH DR ROWAN HOME LOAN EMI", 21_500, Category.EMI, "rowan") for m in (9, 10)]
+    store.add_transactions(rows)
+    Script(plan(intent="forget", topic="personal loan")).ask(store, ASKED)
+    wrong_loan = plan(call("recall", key="emi:rowan"))
+    answer = Script(wrong_loan, "You pay ₹21,500 on your personal loan.").ask(
+        store, "how much is my personal loan EMI?"
+    )
+    assert "asked me to forget" in answer.text
+    assert "21,500" not in answer.text
+    assert "₹21,500" in Script(wrong_loan).ask(store, "how much is my home loan EMI?").text
+
+
+def test_the_derived_figure_stays_out_of_other_answers(store: Store) -> None:
+    script = Script(plan(call("what_if", amount=9_000)), "You would have less left.")
+    script.ask(store, "can I take a 9k EMI?")
+    assert "money left after EMIs" not in script.prompts[1]
+
+
+def test_a_loan_is_named_by_its_kind_and_not_only_by_its_lender(store: Store) -> None:
+    script = Script(plan(call("recall", key="emi:kestrel")))
+    answer = script.ask(store, "how much is my personal loan EMI?")
+    assert "emi:kestrel (personal loan, current)" in script.prompts[0]
+    assert "Kestrel personal loan EMI is ₹7,350" in answer.text
+
+
+def test_a_gym_is_found_by_the_word_gym(store: Store) -> None:
+    rows = [
+        row(80 + m, date(2026, m, 3), "UPI/PULSEBOX GYM/MEMBERSHIP", 2_200, Category.SUBSCRIPTION, "pulsebox")
+        for m in (9, 10, 11)
+    ]
+    store.add_transactions(rows)
+    script = Script(plan(call("recall", key="subscription")))
+    answer = script.ask(store, "what is my gym fee?")
+    assert "subscription:pulsebox (gym membership, current)" in script.prompts[0]
+    assert "Pulsebox gym membership is ₹2,200" in answer.text
+
+
+def test_the_language_keeps_its_english_name(store: Store) -> None:
+    say(store, "preference:language", Op.ASSERT, "Hindi")
+    script = Script(plan(call("recall", key="preference:language")), "आपको हिंदी पसंद है।", "आपकी भाषा Hindi है।")
+    assert script.ask(store, "which language do I prefer?").text == "आपकी भाषा Hindi है।"
