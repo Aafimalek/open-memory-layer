@@ -3,6 +3,7 @@
 import calendar
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 from memory_layer.models import PeriodSpec, WhenPhrase
 
@@ -38,18 +39,28 @@ def resolve_when(when: WhenPhrase, said_on: date) -> date | None:
     last_day = calendar.monthrange(when.year or 2000, when.month)[1]
     day = min(max(when.day or 1, 1), last_day)
     if when.year is not None:
-        return date(when.year, when.month, day)
-    return _nearest_year(when.month, day, said_on, future=when.tense == "future")
+        meant = date(when.year, when.month, day)
+        # "From January", said in December, with this year filled in by the model.
+        contradicts = when.tense == "future" and month_end(meant) < said_on
+        if not contradicts:
+            return meant
+    return _nearest_year(when.month, day, said_on, when.tense)
 
 
-def _nearest_year(month: int, day: int, said_on: date, *, future: bool) -> date:
-    """The closest matching month on the side the user meant. The current month fits both sides."""
-    year = said_on.year
-    if future and month < said_on.month:
-        year += 1
-    if not future and month > said_on.month:
-        year -= 1
-    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+def _nearest_year(month: int, day: int, said_on: date, tense: Literal["past", "future"] | None) -> date:
+    """The closest matching month on the side the user meant, or on either side when nobody said.
+
+    The current month fits both sides.
+    """
+    options = [
+        date(year, month, min(day, calendar.monthrange(year, month)[1]))
+        for year in range(said_on.year - 1, said_on.year + 2)
+    ]
+    if tense == "future":
+        options = [d for d in options if month_end(d) >= said_on]
+    elif tense == "past":
+        options = [d for d in options if d.replace(day=1) <= said_on]
+    return min(options, key=lambda d: abs((d - said_on).days))
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,5 +109,5 @@ def _bounds(spec: PeriodSpec | None, as_of: date, first_day: date) -> tuple[date
 
 def _spec_month(year: int | None, month: int, as_of: date) -> date:
     if year is None:
-        return _nearest_year(month, 1, as_of, future=False)
+        return _nearest_year(month, 1, as_of, "past")
     return date(year, month, 1)

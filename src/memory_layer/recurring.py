@@ -26,6 +26,10 @@ HANDOVER_DAYS = 7
 """How long an old employer or landlord may still be paid after the new one starts."""
 GRACE_DAYS = 10
 
+MIN_PAY_PAISE = 1_000_00
+"""A salary or rent below this is a test payment or a trick, not a fact about someone's life."""
+_YEARLY = re.compile(r"\bANNUAL(?:LY)?\b|\bYEARLY\b|\b(?:12|1) ?(?:MONTHS|MTHS|YR|YEAR)\b", re.IGNORECASE)
+
 _BRANDED = {
     Category.EMI: Family.EMI,
     Category.INVESTMENT: Family.SIP,
@@ -53,7 +57,7 @@ def observe(rows: list[Transaction], as_of: date) -> list[Evidence]:
     Two obligations to one payee, such as a home loan and a car loan from one bank, get separate
     keys: the older one keeps `emi:<brand>` and the next becomes `emi:<brand>_2`.
     """
-    seen = sorted((r for r in rows if r.date <= as_of), key=lambda r: r.date)
+    seen = sorted((r for r in rows if r.date <= as_of and not _is_yearly(r)), key=lambda r: r.date)
     found = _salary([r for r in seen if r.category is Category.SALARY])
     found += _rent([r for r in seen if r.category is Category.RENT])
     for category, family in _BRANDED.items():
@@ -139,6 +143,11 @@ def loan_kind(track: Rows) -> str:
     return next((kind for kind, pattern in _LOAN_KINDS if pattern.search(words)), "loan")
 
 
+def _is_yearly(row: Transaction) -> bool:
+    """A yearly charge is no monthly fact. Reading it as one would multiply it by twelve."""
+    return bool(_YEARLY.search(purpose_words(row.description)))
+
+
 def _is_bank_wording(name: str) -> bool:
     """True when the narration named no employer, as in "NEFT CR SALARY JUL"."""
     return set(name.upper().split()) <= RAILS | GENERIC
@@ -153,7 +162,7 @@ def _single_stream(rows: Rows) -> Rows:
     Someone paid alongside the main payee is left out: the key holds one value, and a side
     income or a bonus must not look like a change.
     """
-    named = [replace(r, payee=payee_name(r.description)) for r in rows]
+    named = [replace(r, payee=payee_name(r.description)) for r in rows if r.amount_paise >= MIN_PAY_PAISE]
     groups = _merge(named, lambda a, b: _same_name(a[0].payee, b[0].payee) or _alternate(a, b))
     parts = [t for g in groups for t in _tracks(g) if not _too_frequent(t)]
     stream: Rows = []
