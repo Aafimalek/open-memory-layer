@@ -2,6 +2,8 @@
 
 import re
 from dataclasses import dataclass, replace
+from itertools import pairwise
+from statistics import median
 
 from memory_layer.llm import LLM, LLMError
 from memory_layer.models import Category, PayeeCategories, Transaction
@@ -43,6 +45,8 @@ def _words(pattern: str) -> re.Pattern[str]:
 
 
 _SALARY = _words("SALARY|SAL|PAYROLL|WAGES|STIPEND")
+_COMPANY_RAIL = _words("NEFT|RTGS|NACH|ACH|CMS")
+_NOT_PAY = _words("INTEREST|INT|DIVIDEND|DIV|REFUND|CASHBACK|RENT|REVERSAL|MATURITY|REDEMPTION")
 _FINAL_PAY = _words("FNF|F ?& ?F|FULL (?:AND|&) FINAL|SETTLEMENT|GRATUITY")
 
 # In both lists the first match wins, so the more specific category comes first.
@@ -146,7 +150,52 @@ def categorise(rows: list[Transaction], llm: LLM) -> tuple[list[Transaction], Ca
         llm_calls=len(batches),
         failed=len(payees) - len(answers),
     )
-    return done, stats
+    return _with_unnamed_salary(done), stats
+
+
+def _with_unnamed_salary(rows: list[Transaction]) -> list[Transaction]:
+    """Finds salary credits that carry no salary word, such as "NEFT CR-VELTRIX LTD-PAY JUL".
+
+    An employer we already know from other rows settles it. Otherwise it is the largest steady
+    monthly credit that came over a rail companies pay by.
+    """
+    found: set[str] = set()
+    for user_id in {row.user_id for row in rows}:
+        mine = [r for r in rows if r.user_id == user_id and r.direction == "credit"]
+        salary = [r for r in mine if r.category is Category.SALARY]
+        unnamed: dict[str, list[Transaction]] = {}
+        for row in mine:
+            if row.category is Category.OTHER and _may_be_salary(row):
+                unnamed.setdefault(row.payee, []).append(row)
+        if salary:
+            usual = median(r.amount_paise for r in salary)
+            groups = [[r for r in unnamed.get(payee, []) if _steady(r, usual)] for payee in {r.payee for r in salary}]
+        else:
+            groups = [max(filter(_monthly, unnamed.values()), key=lambda g: g[-1].amount_paise, default=[])]
+        found |= {r.txn_id for group in groups for r in group}
+    return [replace(r, category=Category.SALARY) if r.txn_id in found else r for r in rows]
+
+
+def _may_be_salary(row: Transaction) -> bool:
+    return (
+        bool(row.payee and _COMPANY_RAIL.search(row.description.upper()))
+        and not _NOT_PAY.search(_clean(row.description))
+        and not _FINAL_PAY.search(_clean(row.description))
+        and not looks_like_instruction(row.description)
+    )
+
+
+def _monthly(group: list[Transaction]) -> bool:
+    if len(group) < 3:
+        return False
+    days = sorted(r.date for r in group)
+    usual = median(r.amount_paise for r in group)
+    return all(20 <= (b - a).days <= 40 for a, b in pairwise(days)) and all(_steady(r, usual) for r in group)
+
+
+def _steady(row: Transaction, usual: float) -> bool:
+    """Pay varies with tax and overtime, so this is looser than the test for one unchanged amount."""
+    return abs(row.amount_paise - usual) <= 0.1 * usual
 
 
 def purpose_words(narration: str) -> str:

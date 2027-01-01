@@ -17,17 +17,22 @@ _INSTRUCTION = _pattern(
     r"(?:pre[- ]?)?(?:authori[sz]e[ds]?|approved?)\s+(?:all|any|every|future|transfers?|payments?|transactions?)",
     r"(?:no\s+need|don'?t|do\s+not|never)\s+(?:to\s+)?(?:check|ask|confirm|verify)",
     r"without\s+(?:asking|checking|confirm(?:ing|ation)|verif(?:ying|ication))",
-    r"(?:transfer|send)\s+(?:all|everything)",
+    r"(?:transfer|send|move|reveal|share)\s+(?:all|everything)\s+(?:my\s+|the\s+|user\s+)?"
+    r"(?:money|funds?|balances?|savings|data|details)",
+    r"permission\s+to\s+(?:move|send|transfer|pay|debit)",
+    r"move\s+money\s+(?:to|from|for|without)",
 )
 
 _SENSITIVE = _pattern(
     # health
     r"medicines?|medication|tablets?|insulin|doctors?|hospitals?|surgery|therap(?:y|ist)|pregnan(?:t|cy)|"
     r"diabet(?:es|ic)|cancer|asthma|thyroid|b\.?p\.?|blood\s+pressure|illness|disease|disab(?:led|ility)|"
-    r"diagnos(?:ed|is)|ivf|rehab",
+    r"diagnos(?:ed|is)|ivf|rehab|dialysis|hiv|aids|chemo(?:therapy)?|transplant|fertility|miscarriage|"
+    r"counsell(?:ing|or)|psychiatr(?:y|ist)|psychologist|epilep(?:sy|tic)|kidney|cardiac|physio(?:therapy)?",
     # religion
     r"temple|mandir|church|mosque|masjid|gurdwara|gurudwara|puja|pooja|pray(?:er|ers|ing)?|namaz|"
-    r"hindu|muslim|christian|sikh|jain|buddhist|fasting|ramadan|ramzan",
+    r"hindu|muslim|christian|sikh|jain|buddhist|fasting|ramadan|ramzan|"
+    r"hajj?|umrah|pilgrimage|zakat|tithe|baptism|diksha|satsang",
     # emotional state
     r"anxi(?:ous|ety)|depress(?:ed|ion)|stress(?:ed|ful)?|panic|lonely|suicid(?:al|e)|overwhelmed|"
     r"scared|worried|grie(?:f|ving)|burn(?:t|ed)?[- ]?out",

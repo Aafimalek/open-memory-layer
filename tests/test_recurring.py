@@ -297,3 +297,12 @@ def test_everyday_spending_is_not_a_fact() -> None:
     rows = paid("SWIGGY", Category.FOOD, 500, "07-05", "08-05", "09-05")
     rows += paid("BILLPAY/BESCOM", Category.UTILITIES, 999, "07-15", "08-15", "09-15")
     assert observe(rows, END_OF_YEAR) == []
+
+
+def test_a_yearly_plan_is_not_a_monthly_fact() -> None:
+    rows = paid("HOTSTAR SUBSCRIPTION ANNUAL", Category.SUBSCRIPTION, 1_499, "2026-08-10")
+    assert observe(rows, date(2026, 12, 20)) == []
+
+
+def test_a_one_rupee_salary_is_not_an_employer() -> None:
+    assert observe(salary("VELTRIX", 1, "2026-08-10"), date(2026, 12, 20)) == []

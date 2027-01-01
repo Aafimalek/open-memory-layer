@@ -148,3 +148,26 @@ def test_failures_become_other_and_are_counted() -> None:
 def test_purpose_words_leave_out_the_merchant_and_the_handle() -> None:
     assert "RENT" not in purpose_words("UPI/612345678901/RENT A BOOK/rent@ybl/Payment")
     assert "EMI" in purpose_words("ACH DR KAVERI FINANCE PL EMI 77812").split()
+
+
+def credit(month: int, text: str, rupees: int, payee: str) -> Transaction:
+    return Transaction(f"C{month}-{rupees}", "S", date(2026, month, 1), text, rupees * 100, "credit", 0, None, payee)
+
+
+def salaries(rows: list[Transaction]) -> set[str]:
+    return {r.txn_id for r in categorise(rows, StubLLM(unreachable))[0] if r.category is Category.SALARY}
+
+
+def test_steady_monthly_company_credit_is_salary_without_the_word() -> None:
+    pay = [credit(m, "NEFT CR-VELTRIX LTD-PAY", 64_000 + m, "veltrix") for m in (7, 8, 9)]
+    dividends = [credit(m, "ACH CR ROWAN FUND DIVIDEND", 90_000, "rowan") for m in (7, 8, 9)]
+    friend = [credit(m, "UPI/A FRIEND/HOUSE SHARE", 70_000, "friend") for m in (7, 8, 9)]
+    assert salaries([*pay, *dividends, *friend]) == {r.txn_id for r in pay}
+    assert salaries(pay[:2]) == set()
+
+
+def test_a_known_employer_settles_a_credit_without_the_word() -> None:
+    named = credit(7, "NEFT CR-VELTRIX LTD-SALARY", 64_000, "veltrix")
+    unnamed = credit(8, "NEFT CR-VELTRIX LTD-AUG", 64_000, "veltrix")
+    expenses = credit(9, "NEFT CR-VELTRIX LTD-TRAVEL", 7_500, "veltrix")
+    assert salaries([named, unnamed, expenses]) == {named.txn_id, unnamed.txn_id}

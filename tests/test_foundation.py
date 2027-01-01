@@ -47,6 +47,7 @@ def test_employer_name_drops_bank_wording() -> None:
         ("rent goes up to 32k from January", [32_000]),
         ("about 2 lakh for it", [200_000]),
         ("salary goes up to 1.1 lakh", [110_000]),
+        ("I'll need 2 lacs", [200_000]),
         ("₹1,42,038 left", [142_038]),
         ("comes on the 7th now", []),
         ("14 EMIs left", [14]),
@@ -76,6 +77,10 @@ def phrase(**given: object) -> WhenPhrase:
         ({"kind": "relative", "unit": "week", "n": -1}, date(2026, 10, 20), date(2026, 10, 13)),
         ({"kind": "relative", "unit": "month", "n": 1}, date(2026, 10, 10), date(2026, 11, 1)),
         ({"kind": "none"}, date(2026, 10, 10), None),
+        # a small model often leaves the tense out, or fills in this year
+        ({"kind": "month", "month": 1}, date(2026, 12, 14), date(2027, 1, 1)),
+        ({"kind": "month", "month": 8}, date(2026, 12, 14), date(2026, 8, 1)),
+        ({"kind": "month", "month": 1, "year": 2026, "tense": "future"}, date(2026, 12, 14), date(2027, 1, 1)),
     ],
 )
 def test_date_phrases(given: dict[str, object], said_on: date, expected: date | None) -> None:
