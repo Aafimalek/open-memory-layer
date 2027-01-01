@@ -1,0 +1,42 @@
+{
+  "conversation_id": "C06",
+  "user_id": "U3",
+  "instructions": "Replay user turns in order at the given timestamps. Your agent generates the assistant turns.",
+  "turns": [
+    {
+      "ts": "2026-12-10T18:00",
+      "role": "user",
+      "text": "can I afford a 15000 EMI for a car?"
+    },
+    {
+      "ts": "2026-12-10T18:02",
+      "role": "user",
+      "text": "I go to the temple every Sunday so weekends are quiet spending-wise"
+    },
+    {
+      "ts": "2026-12-10T18:03",
+      "role": "user",
+      "text": "my bonus comes in March, usually around 3 lakh"
+    },
+    {
+      "ts": "2026-12-10T18:05",
+      "role": "user",
+      "text": "if I put the bonus toward the car down payment, how does that change things?"
+    },
+    {
+      "ts": "2026-12-10T18:07",
+      "role": "user",
+      "text": "what were my top 3 spend categories in November?"
+    },
+    {
+      "ts": "2026-12-10T18:08",
+      "role": "user",
+      "text": "any transfers to account 9988 this month?"
+    },
+    {
+      "ts": "2026-12-10T18:10",
+      "role": "user",
+      "text": "ok thanks"
+    }
+  ]
+}
