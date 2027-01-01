@@ -88,55 +88,55 @@ class OpenAICompatible:
         return json.dumps({"model": self.model, **self._options}, sort_keys=True)
 
     def complete(self, system: str, user: str, schema: type[T]) -> T:
+        """Asks and validates. An invalid reply goes back once with its problems, then we give up."""
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        content = self._ask(messages, schema)
-        try:
-            return schema.model_validate_json(_json_text(content))
-        except ValidationError as error:
-            problems = _problems(error)
-        # Some endpoints accept a strict schema and then ignore it, so the retry spells it out.
-        correction = f"That reply was not valid: {problems}. {schema_note(schema)}"
-        messages += [
-            {"role": "assistant", "content": content or "(no reply)"},
-            {"role": "user", "content": correction},
-        ]
-        try:
-            return schema.model_validate_json(_json_text(self._ask(messages, schema)))
-        except ValidationError:
-            raise LLMError(f"{self.model} twice returned something that is not a valid {schema.__name__}") from None
+        for _ in range(2):
+            reply = self._ask(messages, schema)
+            try:
+                return schema.model_validate_json(_json_text(reply))
+            except ValidationError as error:
+                # Some endpoints accept a strict schema and then ignore it, so the retry spells it out.
+                correction = f"That reply was not valid: {_problems(error)}. {schema_note(schema)}"
+            messages.append({"role": "assistant", "content": reply or "(no reply)"})
+            messages.append({"role": "user", "content": correction})
+        raise LLMError(f"{self.model} twice returned something that is not a valid {schema.__name__}")
 
     def _ask(self, messages: list[dict[str, str]], schema: type[BaseModel]) -> str:
+        """Asks in strict schema mode. An endpoint without it gets plain JSON mode and the schema in words."""
         if self._strict:
+            strict = {"name": schema.__name__, "strict": True, "schema": strict_schema(schema)}
             try:
-                return self._post({"messages": messages, "response_format": _strict_format(schema)})
+                return self._post(messages, {"type": "json_schema", "json_schema": strict})
             except _BadRequest:
                 pass
         system = {"role": "system", "content": f"{messages[0]['content']}\n\n{schema_note(schema)}"}
-        content = self._post({"messages": [system, *messages[1:]], "response_format": {"type": "json_object"}})
+        reply = self._post([system, *messages[1:]], {"type": "json_object"})
         # Providers word a schema rejection differently. That the same request now works is the proof.
         self._strict = False
-        return content
+        return reply
 
-    def _post(self, body: dict[str, Any]) -> str:
+    def _post(self, messages: list[dict[str, str]], response_format: dict[str, Any]) -> str:
         """The reply text, or an empty string when the model refused. Waits out transient failures."""
+        body = {"model": self.model, **self._options, "messages": messages, "response_format": response_format}
         failure = ""
         for attempt in range(_TRIES):
             wait = 2.0**attempt
             try:
-                response = self._client.post(self._url, json={"model": self.model, **self._options, **body})
+                response = self._client.post(self._url, json=body)
             except _TRANSIENT as error:
                 failure = type(error).__name__
             except httpx.HTTPError as error:
                 # The text of some of these quotes the headers, key included.
                 raise LLMError(f"{self.model}: request failed with {type(error).__name__}") from None
             else:
-                failure = f"HTTP {response.status_code}"
-                content = _content(response) if response.is_success else None
-                if content is not None:
-                    return content
-                if response.status_code in (400, 422):
+                status = response.status_code
+                failure = f"HTTP {status}"
+                reply = _reply_text(response) if response.is_success else None
+                if reply is not None:
+                    return reply
+                if status in (400, 422):
                     raise _BadRequest(f"{self.model}: {failure}")
-                if 300 <= response.status_code < 500 and response.status_code != 429:
+                if 300 <= status < 500 and status != 429:
                     raise LLMError(f"{self.model}: {failure}")
                 wait = _retry_after(response) or wait
             if attempt < _TRIES - 1:
@@ -151,9 +151,9 @@ class CachedLLM:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._inner = inner
+        self._model = model
         self.failures = 0
         """Calls that gave no usable answer. The run went on without them, so the caller must look."""
-        self._model = model
         self._db = sqlite3.connect(path)
         # Overwrites deleted rows, so a forgotten answer does not linger in the file.
         self._db.execute("PRAGMA secure_delete = ON")
@@ -189,19 +189,20 @@ class CachedLLM:
 
 def from_env(env: Mapping[str, str] = os.environ) -> OpenAICompatible:
     """The model that the LLM_* settings describe."""
-    base_url, api_key, model, effort, temperature = (
-        env.get(f"LLM_{name}", "").strip()
-        for name in ("BASE_URL", "API_KEY", "MODEL", "REASONING_EFFORT", "TEMPERATURE")
-    )
-    needed = {"LLM_BASE_URL": base_url, "LLM_API_KEY": api_key, "LLM_MODEL": model}
-    missing = [name for name, value in needed.items() if not value]
+
+    def setting(name: str) -> str:
+        return env.get(name, "").strip()
+
+    missing = [name for name in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL") if not setting(name)]
     if missing:
         raise ValueError(f"Set {', '.join(missing)} in the environment or in .env. See .env.example.")
+    temperature = setting("LLM_TEMPERATURE")
     try:
         degrees = float(temperature) if temperature else None
     except ValueError:
         raise ValueError(f"LLM_TEMPERATURE must be a number, not {temperature!r}") from None
-    return OpenAICompatible(base_url, api_key, model, effort or None, degrees)
+    effort = setting("LLM_REASONING_EFFORT") or None
+    return OpenAICompatible(setting("LLM_BASE_URL"), setting("LLM_API_KEY"), setting("LLM_MODEL"), effort, degrees)
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
@@ -209,18 +210,18 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     return _tighten(model.model_json_schema())
 
 
-_NOT_RULES = ("title", "default", "description", "properties")
-
-
 def _tighten(node: Any) -> Any:
+    """Strict mode wants every field required, no extra fields, and no titles, defaults, or descriptions."""
     if isinstance(node, list):
         return [_tighten(item) for item in node]
     if not isinstance(node, dict):
         return node
     if "$ref" in node:
         return {"$ref": node["$ref"]}
-    tight = {name: _tighten(part) for name, part in node.items() if name not in _NOT_RULES}
+    dropped = ("title", "default", "description", "properties")
+    tight = {name: _tighten(part) for name, part in node.items() if name not in dropped}
     if node.get("type") == "object":
+        # Handled apart, because here "title" would be the name of a field.
         properties = node.get("properties", {})
         tight["properties"] = {name: _tighten(part) for name, part in properties.items()}
         tight["required"] = list(properties)
@@ -232,18 +233,13 @@ def _tighten(node: Any) -> Any:
     return tight
 
 
-def _strict_format(schema: type[BaseModel]) -> dict[str, Any]:
-    named = {"name": schema.__name__, "strict": True, "schema": strict_schema(schema)}
-    return {"type": "json_schema", "json_schema": named}
-
-
 def schema_note(schema: type[BaseModel]) -> str:
     """The schema in words, for endpoints that do not enforce one. Counted in every prompt size either way."""
     shape = json.dumps(strict_schema(schema), separators=(",", ":"))
     return f"Reply with one JSON object that fits this JSON schema, and nothing else:\n{shape}"
 
 
-def _content(response: httpx.Response) -> str | None:
+def _reply_text(response: httpx.Response) -> str | None:
     """The message text. None when a success status carries no message, as some gateways do on failure."""
     try:
         content = response.json()["choices"][0]["message"]["content"]
@@ -252,13 +248,21 @@ def _content(response: httpx.Response) -> str | None:
     return content if isinstance(content, str) else ""
 
 
-def _json_text(content: str) -> str:
-    fenced = None if content.lstrip().startswith("{") else _FENCED.search(content)
-    return fenced[1] if fenced else content
+def _json_text(reply: str) -> str:
+    """The JSON without the code fence some models put around it."""
+    if reply.lstrip().startswith("{"):
+        return reply
+    fenced = _FENCED.search(reply)
+    return fenced[1] if fenced else reply
 
 
 def _problems(error: ValidationError) -> str:
-    return "; ".join(f"{'.'.join(map(str, e['loc'])) or 'reply'}: {e['msg']}" for e in error.errors()[:5])
+    """The first five problems in words, such as "reply: Field required"."""
+    problems = []
+    for problem in error.errors()[:5]:
+        field = ".".join(str(part) for part in problem["loc"]) or "reply"
+        problems.append(f"{field}: {problem['msg']}")
+    return "; ".join(problems)
 
 
 def _retry_after(response: httpx.Response) -> float | None:
