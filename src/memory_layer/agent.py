@@ -19,8 +19,7 @@ from memory_layer.money import rupees
 from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
-from memory_layer.query_base import Ledger
-from memory_layer.query_match import FAMILY_CATEGORY, search_words, words_in
+from memory_layer.query_base import FAMILY_CATEGORY, Ledger, search_words, words_in
 from memory_layer.query_recall import conflict_text, fact_text
 from memory_layer.safety import looks_like_instruction
 
@@ -103,7 +102,8 @@ class Agent:
         """Replies to a message sent at `as_of`, using only rows and memory up to then."""
         records = refresh(self._store, user_id, as_of)
         sizes: list[int] = []
-        ledger = Ledger(self._store, user_id, as_of.date(), records, self._store.markers(user_id))
+        rows = self._store.transactions(user_id, as_of.date())
+        ledger = Ledger(user_id, as_of.date(), rows, records, self._store.markers(user_id))
         recent = list(earlier)[-MAX_EARLIER:]
         brief = self._brief(ledger, text, as_of, recent, sizes)
         language = next((str(r.value) for r in records if r.key == LANGUAGE and r.status is Status.CURRENT), None)

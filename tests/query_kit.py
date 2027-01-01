@@ -6,7 +6,8 @@ from typing import Any
 from memory_layer.ledger import Store
 from memory_layer.models import Category, Family, Marker, MemoryRecord, PeriodSpec, QueryCall, QueryName, Transaction
 from memory_layer.naming import brand, subject_hash
-from memory_layer.queries import Ledger, QueryResult, run
+from memory_layer.queries import run
+from memory_layer.query_base import Ledger, QueryResult
 
 Row = tuple[str, str, float, Category]
 """(date, narration, signed rupees, category). A negative amount is a debit."""
@@ -39,7 +40,7 @@ def ledger(
         )
     other = Transaction("X1", "V", date(2026, 8, 1), "SWIGGY", 99_999_00, "debit", 0, Category.FOOD, "swiggy")
     store.add_transactions([*built, other])
-    return Ledger(store, "U", as_of, records or [], markers or [])
+    return Ledger("U", as_of, store.transactions("U", as_of), records or [], markers or [])
 
 
 def ask(book: Ledger, fn: QueryName, **given: Any) -> QueryResult:
