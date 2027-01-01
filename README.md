@@ -36,7 +36,7 @@ flowchart LR
   claims -- stated --> project
   markers -- blocks --> project
   project --> records[(memory records)]
-  q[question] --> plan[planner<br/>LLM picks functions] --> sql[query functions<br/>SQL computes] --> ctx[context<br/>max 1,400 tokens] --> reply[reply<br/>LLM explains] --> check[number check]
+  q[question] --> plan[planner<br/>LLM picks functions] --> sql[query functions<br/>code computes] --> ctx[context<br/>max 1,400 tokens] --> reply[reply<br/>LLM explains] --> check[number check]
   records --> ctx
 ```
 
@@ -58,7 +58,10 @@ The cost is that a bank row that arrives late can change past versions. At scale
 | `writer.py`, `gate.py` | Chat turns to claims |
 | `project.py` | Evidence to versioned facts |
 | `forget.py`, `markers.py` | Forgetting |
-| `queries.py`, `query_*.py` | The functions that compute answers |
+| `query_base.py` | Which days and which payments a question means |
+| `queries.py` | Answers from bank rows: totals, averages, balances, searches |
+| `query_recall.py`, `query_facts.py` | Answers from stored facts: status, yearly cost, raises, what-if |
+| `safety.py` | Every word check: instructions, private remarks, forget requests, investment advice |
 | `agent.py`, `context.py`, `prompts.py` | Plan, compute, explain, check |
 | `llm.py` | One interface, an OpenAI-compatible adapter, a cache, and a stub |
 | `replay.py`, `export.py` | The run order and the output files |
@@ -117,7 +120,7 @@ Limits you should know:
 
 ## Scores
 
-There are no answer files for the sample users, so I built users whose answers are known. `eval/synth.py` generates six users per seed with other names, amounts, and wording. The hiring team's `eval/run_eval.py` scores them, unchanged.
+There are no answer files for the sample users, so I built users whose answers are known. `eval/synth.py` generates six users per seed with other names, amounts, and wording. `eval/scenarios.py` holds one function per user. The hiring team's `eval/run_eval.py` scores them, unchanged.
 
 ```sh
 uv run python -m eval.score --oracle --seeds 101 102 103   # a stand-in for a perfect model

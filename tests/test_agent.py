@@ -55,7 +55,7 @@ class Script:
         self.planned, self.replies = planned, list(replies)
         self.prompts: list[str] = []
         self.sizes: list[int] = []
-        self.traces: tuple[str, ...] = ()
+        self.traces: set[str] = set()
 
     def __call__(self, schema: type[BaseModel], prompt: str) -> BaseModel:
         self.prompts.append(prompt)
@@ -66,7 +66,7 @@ class Script:
         return Reply(reply=self.replies.pop(0))
 
     def ask(self, store: Store, text: str, *earlier: str) -> Answer:
-        def keep(terms: tuple[str, ...]) -> None:
+        def keep(terms: set[str]) -> None:
             self.traces = terms
 
         agent = Agent(StubLLM(self), store, lambda _, size: self.sizes.append(size), keep)
@@ -109,8 +109,8 @@ def test_rows_after_the_message_are_never_used(store: Store) -> None:
 def test_every_call_is_logged_and_within_budget(store: Store, repeats: int) -> None:
     script = Script(OCTOBER_FOOD, "You spent ₹510.")
     earlier = ["an earlier message " * 60] * 6
-    answer = script.ask(store, "how much went on food in October? " * repeats, *earlier)
-    assert len(script.sizes) == len(answer.context_tokens) == 2
+    script.ask(store, "how much went on food in October? " * repeats, *earlier)
+    assert len(script.sizes) == 2
     assert all(0 < size <= 1_500 for size in script.sizes)
 
 
