@@ -11,6 +11,8 @@ from memory_layer.query_base import (
     Selection,
     balance_at,
     day_text,
+    forgot_text,
+    forgotten_in,
     listed,
     net_flow,
     over_months,
@@ -29,11 +31,20 @@ from memory_layer.when import month_end, resolve_period
 
 
 def _left_each_month(ledger: Ledger) -> tuple[float, str] | None:
-    """Money in minus money out in an average complete month. Like a balance, it counts forgotten rows too."""
+    """Money in minus money out in an average complete month, and the months it covers.
+
+    Counting a forgotten loan here would let anyone work out its EMI by subtraction, so the
+    figure leaves it out and says so. Without the salary there is no useful figure.
+    """
+    if forgotten := forgotten_labels(ledger, Family.SALARY_AMOUNT):
+        raise Missing(forgot_text(forgotten))
     months, span = usual_months(ledger)
     if not months:
         return None
-    return round(net_flow(ledger, over_months(months)) / len(months)) / 100, span
+    days = over_months(months)
+    if hidden := forgotten_in(ledger, Selection(), days):
+        span += f", without your {listed(hidden)}, which you asked me to forget, so the real figure is different"
+    return round(net_flow(ledger, days) / len(months)) / 100, span
 
 
 def what_if(call: QueryCall, ledger: Ledger) -> QueryResult:

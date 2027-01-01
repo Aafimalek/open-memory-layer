@@ -2,15 +2,17 @@
 
 import json
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 import tiktoken
 
+from memory_layer.forget import refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLMError, StubLLM, read_turn
-from memory_layer.models import DraftClaim, DraftClaims, Family, Marker, Turn
+from memory_layer.models import Category, DraftClaim, DraftClaims, Family, Marker, Transaction, Turn
+from memory_layer.naming import brand
 from memory_layer.writer import draft_claims, remember
 from tests.test_gate import draft
 
@@ -140,3 +142,25 @@ def test_a_model_failure_stores_nothing_and_leaves_a_trace() -> None:
     assert remember(StubLLM(failing(LLMError("down"))), store, turn(1, "rent is 18k"), []) == []
     assert store.claims("A") == []
     assert store.rejections() == [("C9#1", "model_failed")]
+
+
+def loan_row(number: int, month: int, text: str, payee: str) -> Transaction:
+    return Transaction(f"T{number}", "A", date(2026, month, 5), text, 735_000, "debit", 0, Category.EMI, payee)
+
+
+@pytest.mark.parametrize(
+    ("lenders", "key"),
+    [
+        (["KESTREL FINANCE PL EMI"], "emi_remaining:kestrel"),
+        (["KESTREL FINANCE PL EMI", "ROWAN HOME LOAN EMI"], "emi_remaining:kestrel"),
+        (["ROWAN HOME LOAN EMI"], "emi_remaining:personal"),
+    ],
+)
+def test_an_unnamed_loan_gets_the_lender_the_bank_shows(lenders: list[str], key: str) -> None:
+    rows = [(month, text) for text in lenders for month in (10, 11, 12)]
+    store = Store()
+    store.add_transactions([loan_row(i, month, text, brand(text)) for i, (month, text) in enumerate(rows)])
+    now = turn(1, "14 EMIs left on my personal loan")
+    refresh(store, "A", now.ts)
+    [claim] = remember(drafts(draft(Family.EMI_REMAINING, "personal loan", 14)), store, now, [])
+    assert claim.key == key

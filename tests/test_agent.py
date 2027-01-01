@@ -220,3 +220,45 @@ def test_replies_use_the_preferred_language(store: Store) -> None:
     answer = Agent(llm, store, lambda *_: None).answer("A", "food in October?", AS_OF)
     assert answer.text == "October mein ₹510 food par gaya."
     assert ["Reply in Hinglish" in system for schema, system, _ in llm.calls if schema is Reply] == [True]
+
+
+# --- Ways a forgotten topic used to come back
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "please forget my previous loan",
+        "forget my earlier loan details",
+        "I don't want my loan stored",
+        "clear my loan details",
+        "get rid of my loan info",
+        "mera loan bhul jaao",
+    ],
+)
+def test_many_ways_to_ask(store: Store, text: str) -> None:
+    answer = Script(plan(intent="forget", topic="personal loan")).ask(store, text)
+    assert "I have removed everything" in answer.text
+
+
+def test_the_forgotten_emi_cannot_be_worked_out_by_subtraction(store: Store) -> None:
+    Script(plan(intent="forget", topic="personal loan")).ask(store, ASKED)
+    left = Script(plan(call("what_if"))).ask(store, "what is left each month?").text
+    # 90,000 in, less about 4,009 on the card and 509 on food. Counting the EMI would give 78,132.
+    assert "₹85,482" in left
+    assert "asked me to forget" in left
+
+
+def test_a_forgotten_employer_is_not_named_by_its_payments(store: Store) -> None:
+    Script(plan(intent="forget", topic="job")).ask(store, "forget where I work")
+    answer = Script(plan(call("largest", direction="credit"))).ask(store, "my largest credit?")
+    assert "your employer" in answer.text
+    assert "veltrix" not in answer.text.lower()
+
+
+def test_earlier_messages_about_a_forgotten_topic_are_kept_from_the_reply(store: Store) -> None:
+    Script(plan(intent="forget", topic="personal loan")).ask(store, ASKED)
+    script = Script(OCTOBER_FOOD, "You spent ₹510.")
+    script.ask(store, "food in October?", "my personal loan EMI is 7350", "Kestrel takes 7350", "I like tea")
+    assert "7350" not in script.prompts[1]
+    assert "I like tea" in script.prompts[1]

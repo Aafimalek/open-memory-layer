@@ -92,7 +92,7 @@ def _branded(group: Rows, family: Family, as_of: date) -> list[Evidence]:
     found = []
     for number, track in enumerate(tracks, start=1):
         track_key = key if number == 1 else f"{key}_{number}"
-        label = _LABELS.get(family) or _loan_kind(track)
+        label = _LABELS.get(family) or loan_kind(track)
         found += [_fact(track_key, _amount(run), run, label) for run in _amount_runs(track)]
         found += _lapse(track_key, track, label, as_of)
     return found
@@ -133,7 +133,8 @@ def _lapse(key: str, track: Rows, label: str, as_of: date) -> list[Evidence]:
     ]
 
 
-def _loan_kind(track: Rows) -> str:
+def loan_kind(track: Rows) -> str:
+    """ "home loan" and so on when the bank narrations say so, else "loan"."""
     words = " ".join(purpose_words(r.description) for r in track)
     return next((kind for kind, pattern in _LOAN_KINDS if pattern.search(words)), "loan")
 

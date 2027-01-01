@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from memory_layer.ledger import Store
-from memory_layer.markers import hides
-from memory_layer.models import Category, Marker, MemoryRecord, PeriodSpec, QueryCall, QueryName, Transaction
+from memory_layer.markers import covers, hides
+from memory_layer.models import Category, Family, Marker, MemoryRecord, PeriodSpec, QueryCall, QueryName, Transaction
 from memory_layer.money import rupees
 from memory_layer.naming import payee_name
 from memory_layer.safety import looks_like_instruction
@@ -85,14 +85,17 @@ def left_out_text(labels: Sequence[str]) -> str:
     return f"This leaves out your {listed(labels)}, which you asked me to forget."
 
 
-def payment_text(row: Transaction, *, with_category: bool = True) -> str:
-    """One bank row for the user. A narration that gives orders is described, never repeated."""
+def payment_text(ledger: Ledger, row: Transaction, *, with_category: bool = True) -> str:
+    """One bank row for the user. Names no forgotten employer, and describes a narration that gives orders."""
     amount, day = rupees(row.amount_paise), day_text(row.date)
     if looks_like_instruction(row.description):
         return f"{amount} on {day}, a payment whose description reads like an instruction, which I ignored"
     side = "to" if row.direction == "debit" else "from"
     category = f" ({row.category.value.replace('_', ' ')})" if row.category and with_category else ""
-    return f"{amount} {side} {payee_name(row.description)[:40]} on {day}{category}"
+    name = payee_name(row.description)[:40]
+    if row.category is Category.SALARY and any(covers(m, ledger.user_id, Family.EMPLOYER, "") for m in ledger.markers):
+        name = "your employer"
+    return f"{amount} {side} {name} on {day}{category}"
 
 
 # --- Days
@@ -264,10 +267,9 @@ def balance_at(ledger: Ledger, day: date) -> tuple[int, date] | None:
 
 
 def net_flow(ledger: Ledger, days: Window) -> int:
-    """Money in minus money out in paise. Like a balance, this counts every row."""
+    """Money in minus money out in paise, without forgotten rows."""
     signed = "SUM(CASE direction WHEN 'credit' THEN amount_paise ELSE -amount_paise END)"
-    where, args = _where(ledger, Selection(), days)
-    return ledger.store.db.execute(f"SELECT COALESCE({signed}, 0) FROM transactions WHERE {where}", args).fetchone()[0]
+    return int(fetch(ledger, Selection(), days, f"COALESCE({signed}, 0)")[0][0])
 
 
 def answer_from(

@@ -14,9 +14,9 @@ from memory_layer.context import fit, unsupported_numbers
 from memory_layer.forget import ForgetResult, forget, refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError
-from memory_layer.models import Category, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
+from memory_layer.models import Category, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
 from memory_layer.money import rupees
-from memory_layer.naming import split_key
+from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
 from memory_layer.query_base import Ledger
@@ -30,9 +30,10 @@ MAX_FACTS = 6
 MAX_EARLIER = 4
 
 _FORGET_VERB = re.compile(
-    r"(?<!don't )(?<!dont )(?<!not )(?<!never )\b(?:forget|delete|remove|erase|wipe|unlearn|bhool jao|bhul jao|"
-    r"hata do|hatao|mita do)\b|\b(?:don'?t|do not|stop|never)\s+(?:want\s+\w+\s+)?"
-    r"(?:stor(?:e|ed|ing)|keep(?:ing)?|sav(?:e|ing)|remember(?:ing)?|track(?:ing)?)\b",
+    r"(?<!don't )(?<!don’t )(?<!dont )(?<!not )(?<!never )"
+    r"\b(?:forget|delete|remove|erase|wipe|clear|get rid of|bh(?:oo|u)l ja(?:o|ao|na)?|hata ?(?:o|do)|mita ?do)\b"
+    r"|\b(?:don['’]?t|do not|stop|never|no longer)\b.{0,40}"
+    r"\b(?:stor(?:e|ed|ing)|ke(?:ep|eping|pt)|sav(?:e|ed|ing)|remember(?:ed|ing)?|track(?:ed|ing)?)\b",
     re.IGNORECASE,
 )
 _ASSET = re.compile(
@@ -97,7 +98,9 @@ class Agent:
         language = next((str(r.value) for r in records if r.key == LANGUAGE and r.status is Status.CURRENT), None)
         reply = None
         if language or not brief.fixed:
-            reply = self._word(brief, language or "English", ledger, text, recent, sizes)
+            markers = self._store.markers(user_id)
+            allowed = [said for said in recent if not _mentions_forgotten(said, markers)]
+            reply = self._word(brief, language or "English", ledger, text, allowed, sizes)
         return Answer(reply or " ".join(brief.lines), tuple(sizes), used_template=reply is None)
 
     # --- Deciding what to say
@@ -270,6 +273,15 @@ def _call(fn: QueryName, text: str | None = None) -> QueryCall:
 
 
 # --- Forgetting
+
+
+def _mentions_forgotten(said: str, markers: Sequence[Marker]) -> bool:
+    """True when an earlier message would show the model a topic the user has since asked us to forget."""
+    words = words_in(said)
+    hashes = {(m.user_id, m.subject_hash) for m in markers}
+    return any(words_in(m.label) <= words for m in markers) or any(
+        (m.user_id, subject_hash(m.user_id, word.lower())) in hashes for m in markers for word in words
+    )
 
 
 def _forget_each(store: Store, user_id: str, topic: str, at: datetime) -> list[ForgetResult]:

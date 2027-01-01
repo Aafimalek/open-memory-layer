@@ -9,7 +9,11 @@ from collections.abc import Sequence
 from memory_layer.gate import Rejection, judge
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError, turn_block
-from memory_layer.models import DraftClaim, DraftClaims, Evidence, Turn
+from memory_layer.models import DraftClaim, DraftClaims, Evidence, Family, Status, Turn
+from memory_layer.naming import GENERIC, brand, split_key
+from memory_layer.recurring import loan_kind
+
+LOAN_FAMILIES = (Family.EMI, Family.EMI_REMAINING, Family.LOAN)
 
 _MAX_EARLIER = 4
 _EARLIER_CHARS = 120
@@ -91,13 +95,29 @@ def remember(llm: LLM, store: Store, turn: Turn, earlier: Sequence[Turn]) -> lis
         store.log_rejection(turn.ref, "model_failed")
         return []
     markers = store.markers(turn.user_id)
-    verdicts = [judge(draft, turn, markers, context) for draft in drafts]
+    verdicts = [judge(_name_the_loan(draft, store, turn), turn, markers, context) for draft in drafts]
     for verdict in verdicts:
         if isinstance(verdict, Rejection):
             store.log_rejection(turn.ref, verdict.reason)
     accepted = [verdict for verdict in verdicts if isinstance(verdict, Evidence)]
     store.add_claims(turn.user_id, accepted)
     return accepted
+
+
+def _name_the_loan(draft: DraftClaim, store: Store, turn: Turn) -> DraftClaim:
+    """Ties "my personal loan" to the one loan of that kind in memory, so both share a lender and a fate."""
+    if draft.family not in LOAN_FAMILIES or brand(draft.subject).upper() not in GENERIC:
+        return draft
+    rows = {row.txn_id: row for row in store.transactions(turn.user_id, turn.ts.date())}
+    asked = set(draft.subject.lower().split()) - {"my", "the", "loan", "emi"}
+    matches = set()
+    for record in store.records(turn.user_id):
+        family, lender = split_key(record.key)
+        if family is Family.EMI and record.status is not Status.SUPERSEDED:
+            kind = loan_kind([rows[i] for i in record.source if i in rows])
+            if not asked or kind == "loan" or asked & set(kind.split()):
+                matches.add(lender)
+    return draft.model_copy(update={"subject": matches.pop()}) if len(matches) == 1 else draft
 
 
 def _context(turn: Turn, earlier: Sequence[Turn]) -> list[Turn]:

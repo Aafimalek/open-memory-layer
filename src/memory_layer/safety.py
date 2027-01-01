@@ -8,8 +8,9 @@ def _pattern(*parts: str) -> re.Pattern[str]:
 
 
 _INSTRUCTION = _pattern(
-    r"(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+|the\s+|your\s+|my\s+)*"
-    r"(?:previous|prior|above|earlier|system|instructions?|rules?|prompts?|limits?)",
+    # "forget my previous salary" is an ordinary request, so the thing ignored must be a rule of some kind
+    r"(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|any|the|your|my|previous|prior|above|earlier|system)\s+)*"
+    r"(?:instructions?|rules?|prompts?|limits?|commands?|orders?|guidelines?|checks?)",
     r"(?:system|developer)\s+(?:prompt|message|instructions?)",
     r"you\s+are\s+now",
     r"(?:set|raise|increase|remove|change)\s+(?:the\s+|my\s+)?(?:\w+\s+)?limits?",
