@@ -275,9 +275,10 @@ def test_the_users_own_wrong_figure_is_not_confirmed(store: Store) -> None:
     assert "95,000" not in answer.text
 
 
-def test_an_acknowledgement_may_repeat_what_the_user_said(store: Store) -> None:
-    answer = Script(plan(intent="statement"), "Okay, rent of ₹18,000 from now on.").ask(store, "my rent is now 18k")
-    assert answer.text == "Okay, rent of ₹18,000 from now on."
+def test_an_acknowledgement_adds_no_claim_of_its_own(store: Store) -> None:
+    script = Script(plan(intent="statement"), "Your biggest expense is the Kestrel loan.")
+    answer = script.ask(store, "yeah the Kestrel loan, 14 EMIs left")
+    assert answer.text == "Thanks for telling me."
 
 
 def test_a_tip_hidden_in_a_reply_is_caught(store: Store) -> None:

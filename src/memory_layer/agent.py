@@ -49,10 +49,8 @@ class Brief:
     lines: list[str]
     facts: Sequence[str] = ()
     must_say: Sequence[tuple[str, ...]] = ()
-    echo: bool = False
-    """The reply may repeat the user's own numbers. Never true for a question: "it's 900, right?" may be wrong."""
     fixed: bool = False
-    """The wording is a safety matter. The model is used only to translate it."""
+    """Nothing to explain, or a safety matter. The model is used only to translate it."""
 
 
 class Agent:
@@ -83,9 +81,9 @@ class Agent:
             elif plan.intent == "investment_advice" or wants_investment_pick(text):
                 brief = _no_picks(ledger)
             elif plan.intent == "chat" and not plan.calls:
-                brief = Brief(["Happy to help. Ask me anything about your money."], echo=True)
+                brief = Brief(["Happy to help. Ask me anything about your money."], fixed=True)
             elif plan.intent == "statement" and not plan.calls:
-                brief = Brief(["Thanks for telling me."], echo=True)
+                brief = Brief(["Thanks for telling me."], fixed=True)
             else:
                 brief = _findings(ledger, plan.calls[:MAX_CALLS] or [_call(QueryName.RECALL, text=text)], text)
 
@@ -136,7 +134,8 @@ class Agent:
         system = REPLY.format(language=language)
         today = f"{ledger.as_of:%d %B %Y}"
         sections = [("Findings", brief.lines), ("Stored facts that may matter", brief.facts)]
-        sources = [today, *brief.lines, *brief.facts, *([text] if brief.echo else [])]
+        # The user's own numbers are no source: "my rent is 30k, right?" may be wrong.
+        sources = [today, *brief.lines, *brief.facts]
         for _ in range(2):
             prompt, size = fit(system, Reply, today, sections, earlier, text)
             self.log(ledger.user_id, size)
