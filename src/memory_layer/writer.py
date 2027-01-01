@@ -43,7 +43,7 @@ family, and its value:
 - subscription: paid service or membership with its price, or one they stopped. Number
 - credit_card: a card they hold or closed. null
 - goal: money they need or are saving for an event. Number
-- plan: something they will do, such as a trip or a purchase. Budget number, or null
+- plan: a trip or purchase they will spend on, never an errand such as a call. Budget number, or null
 - expected_income: money that will come once or yearly, such as a refund. Number
 - preference: how to reply. Subject "language", "length", or "tone"; value such as "Tamil" or "short"
 - other: any other lasting money fact. For a service they use without a price, value "in use"

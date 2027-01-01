@@ -334,3 +334,21 @@ def test_a_loan_is_named_by_its_kind_and_not_only_by_its_lender(store: Store) ->
     answer = script.ask(store, "how much is my personal loan EMI?")
     assert "emi:kestrel (personal loan, current)" in script.prompts[0]
     assert "Kestrel personal loan EMI is ₹7,350" in answer.text
+
+
+def test_a_gym_is_found_by_the_word_gym(store: Store) -> None:
+    rows = [
+        row(80 + m, date(2026, m, 3), "UPI/PULSEBOX GYM/MEMBERSHIP", 2_200, Category.SUBSCRIPTION, "pulsebox")
+        for m in (9, 10, 11)
+    ]
+    store.add_transactions(rows)
+    script = Script(plan(call("recall", key="subscription")))
+    answer = script.ask(store, "what is my gym fee?")
+    assert "subscription:pulsebox (gym membership, current)" in script.prompts[0]
+    assert "Pulsebox gym membership is ₹2,200" in answer.text
+
+
+def test_the_language_keeps_its_english_name(store: Store) -> None:
+    say(store, "preference:language", Op.ASSERT, "Hindi")
+    script = Script(plan(call("recall", key="preference:language")), "आपको हिंदी पसंद है।", "आपकी भाषा Hindi है।")
+    assert script.ask(store, "which language do I prefer?").text == "आपकी भाषा Hindi है।"

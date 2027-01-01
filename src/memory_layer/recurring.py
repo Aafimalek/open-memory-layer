@@ -37,6 +37,7 @@ _BRANDED = {
     Category.SUBSCRIPTION: (Family.SUBSCRIPTION, re.compile(r"\b(?:SUBSCRIPTION|MEMBERSHIP)\b"), "subscription"),
     Category.CARD_PAYMENT: (Family.CREDIT_CARD, re.compile(r"\b(?:CARD|CREDITCARD|CC)\b"), "credit card"),
 }
+_GYM = re.compile(r"\bGYM\b")
 _LOAN_KINDS = {
     "personal loan": re.compile(r"\b(?:PL|PERSONAL)\b"),
     "home loan": re.compile(r"\b(?:HL|HOME(?! CREDIT)|HOUSING)\b"),
@@ -96,6 +97,8 @@ def _branded_facts(payments: Rows, category: Category, as_of: date) -> list[Evid
         stream_key = key if number == 1 else f"{key}_{number}"
         if category is Category.EMI:
             label = loan_kind(stream)
+        elif _all_say(_GYM, stream):  # the key holds only the brand, but people say "my gym"
+            label = "gym membership"
         found += _amount_facts(stream_key, stream, label)
         found += _lapse(stream_key, stream, label, as_of)
     return found

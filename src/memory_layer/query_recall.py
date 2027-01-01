@@ -35,7 +35,8 @@ CATEGORY_FAMILY = {
     Category.CARD_PAYMENT: Family.CREDIT_CARD,
 }
 MONTHLY = frozenset(CATEGORY_FAMILY.values())
-LOAN_KINDS = ("personal loan", "home loan", "car loan")
+KINDS = ("personal loan", "home loan", "car loan", "gym membership")
+"""Labels that say what a brand is. People ask for "my home loan", not for the lender."""
 _LOAN_FAMILIES = (Family.LOAN, Family.EMI, Family.EMI_REMAINING, Family.HOME_LOAN_PAYER)
 _ORDER = (Status.CONFLICT, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED, Status.SUPERSEDED)
 _MAX_LENGTH = 340
@@ -143,8 +144,10 @@ def noun(record: MemoryRecord) -> str:
             return "the person who pays your home loan EMI"
         case Family.EMPLOYER | Family.SALARY_DAY:
             return f"your {family.value.replace('_', ' ')}"
-        case Family.EMI if record.label in LOAN_KINDS:
+        case Family.EMI if record.label in KINDS:
             return f"your {words.title()} {record.label} EMI"
+        case Family.SUBSCRIPTION if record.label in KINDS:
+            return f"your {words.title()} {record.label}"
         case Family.EMI_REMAINING:
             return f"the number of EMIs left on your {words.title()} loan"
         case Family.GOAL | Family.PLAN:

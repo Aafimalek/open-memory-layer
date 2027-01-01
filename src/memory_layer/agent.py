@@ -14,13 +14,13 @@ from memory_layer.context import fit, unsupported_numbers
 from memory_layer.forget import ForgetResult, forget, refresh
 from memory_layer.ledger import Store
 from memory_layer.llm import LLM, LLMError
-from memory_layer.models import Category, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
+from memory_layer.models import Category, Family, Marker, MemoryRecord, Plan, QueryCall, QueryName, Reply, Status
 from memory_layer.money import rupees
 from memory_layer.naming import split_key, subject_hash
 from memory_layer.prompts import PLANNER, REPLY
 from memory_layer.queries import run
 from memory_layer.query_base import FAMILY_CATEGORY, Ledger, forgot_text, search_words, words_in
-from memory_layer.query_recall import LOAN_KINDS, conflict_text, fact_text
+from memory_layer.query_recall import KINDS, conflict_text, fact_text
 from memory_layer.safety import asks_to_forget, looks_like_instruction, recommends_investment, wants_investment_pick
 
 LANGUAGE = "preference:language"
@@ -102,7 +102,7 @@ class Agent:
         for record in ledger.records:
             if record.status is not Status.SUPERSEDED:
                 known = statuses.setdefault(record.key, {})
-                if record.label in LOAN_KINDS:  # the key names a lender, but people say "my home loan"
+                if record.label in KINDS:
                     known[record.label] = None
                 known[record.status] = None
         keys = ", ".join(f"{key} ({', '.join(found)})" for key, found in statuses.items())
@@ -201,6 +201,10 @@ def _findings(ledger: Ledger, calls: Sequence[QueryCall], text: str) -> Brief:
     if any("asked me to forget" in line for line in lines):
         must_say.append(SAYS_FORGOTTEN)
     related = _in_play(ledger, calls, text, Status.CURRENT, Status.SCHEDULED, Status.CANCELLED)
+    for records in related:
+        value = str(records[-1].value)
+        if split_key(records[-1].key)[0] is Family.PREFERENCE and any(value in line for line in lines):
+            must_say.append((value.casefold(),))  # "Bengali" stays readable when the reply is in Bengali
     related = [records for records in related if not records[-1].derived_from]  # a second figure for "what is left"
     facts = [fact_text(ledger, records, brief=True) for records in related[:MAX_FACTS]]
     return Brief(lines, [fact for fact in facts if fact not in " ".join(lines)], must_say)

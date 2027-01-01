@@ -45,6 +45,7 @@ Examples:
 "can I take a 9k EMI?" -> question, what_if(amount 9000)
 "what is left after rent?" -> question, what_if()
 "when is payday?" -> question, recall(key "salary_day")
+"what did I pay Kestrel on average, June to August?" -> question, avg_payment(key, month 6, end_month 8)
 "delete my Kestrel card details" -> forget, "Kestrel card"
 """
 
