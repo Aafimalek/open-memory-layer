@@ -10,16 +10,14 @@ from memory_layer.query_base import (
     Missing,
     QueryResult,
     Selection,
-    Window,
+    answer_from,
     balance_at,
     category_words,
     complete_months,
     count_text,
     day_text,
     fetch,
-    forgot_text,
     forgotten_in,
-    left_out_text,
     listed,
     monthly_mean,
     months_text,
@@ -47,18 +45,6 @@ def run(call: QueryCall, ledger: Ledger) -> QueryResult:
         return answer(call, ledger)
     except Missing as missing:
         return QueryResult(call.fn, (str(missing),), (), ok=False)
-
-
-def _result(
-    call: QueryCall, ledger: Ledger, chosen: Selection, days: Window, lines: list[str], paise: list[int]
-) -> QueryResult:
-    """Adds what the figure leaves out. When every matching row is forgotten there is no answer to give."""
-    forgotten = forgotten_in(ledger, chosen, days)
-    if forgotten and not total(ledger, chosen, days)[1]:
-        raise Missing(forgot_text(forgotten))
-    before = [chosen.note] if chosen.note else []
-    after = [left_out_text(forgotten)] if forgotten else []
-    return QueryResult(call.fn, (*before, *lines, *after), tuple(p / 100 for p in paise))
 
 
 def _money_moved(chosen: Selection, *, habit: bool = False) -> tuple[str, str]:
@@ -92,7 +78,7 @@ def _spend(call: QueryCall, ledger: Ledger) -> QueryResult:
     verb, what = _money_moved(chosen)
     if not count:
         line = f"You {verb} ₹0{what} {days.text}. There are no such transactions."
-        return _result(call, ledger, chosen, days, [line], [0])
+        return answer_from(call, ledger, chosen, days, [line], [0])
     lines = [f"You {verb} {rupees(amount)}{what} {days.text}, across {count_text(count, 'transaction')}."]
     paise = [amount]
     months = days.complete_months()
@@ -100,7 +86,7 @@ def _spend(call: QueryCall, ledger: Ledger) -> QueryResult:
         mean = monthly_mean(ledger, chosen, months)
         lines.append(f"The average over complete months, {months_text(months)}, is {rupees(mean)} a month.")
         paise.append(mean)
-    return _result(call, ledger, chosen, days, lines, paise)
+    return answer_from(call, ledger, chosen, days, lines, paise)
 
 
 def _typical_month(call: QueryCall, ledger: Ledger) -> QueryResult:
@@ -119,7 +105,7 @@ def _typical_month(call: QueryCall, ledger: Ledger) -> QueryResult:
         left = monthly_mean(ledger, Selection(direction="credit"), months) - mean
         lines.append(f"Money in minus money out is {rupees(left)} a month over the same months.")
         paise.append(left)
-    return _result(call, ledger, chosen, days, lines, paise)
+    return answer_from(call, ledger, chosen, days, lines, paise)
 
 
 def _top_categories(call: QueryCall, ledger: Ledger) -> QueryResult:
@@ -131,7 +117,7 @@ def _top_categories(call: QueryCall, ledger: Ledger) -> QueryResult:
     order = "GROUP BY category ORDER BY SUM(amount_paise) DESC, category"
     found = fetch(ledger, chosen, days, "category, SUM(amount_paise)", order)
     if not found:
-        return _result(call, ledger, chosen, days, [f"You have no payments out {days.text}."], [])
+        return answer_from(call, ledger, chosen, days, [f"You have no payments out {days.text}."], [])
     ranked = [(Category(str(name)), round(int(paise) / (len(months) or 1))) for name, paise in found]
     top = min(max(call.n or 3, 1), 5)
     every = ranked[:top]
@@ -140,7 +126,7 @@ def _top_categories(call: QueryCall, ledger: Ledger) -> QueryResult:
     lines = [f"Your biggest outflows {when} were {_ranking(every)}."]
     if living:
         lines.append(f"Without EMIs, investments and card payments, they were {_ranking(living)}.")
-    return _result(call, ledger, chosen, days, lines, [paise for _, paise in every + living])
+    return answer_from(call, ledger, chosen, days, lines, [paise for _, paise in every + living])
 
 
 def _ranking(rows: list[tuple[Category, int]]) -> str:
@@ -184,13 +170,13 @@ def _largest(call: QueryCall, ledger: Ledger) -> QueryResult:
     ids = fetch(ledger, chosen, days, "txn_id", "ORDER BY amount_paise DESC, date DESC, seq DESC LIMIT 1")
     if not ids:
         line = f"You have no {chosen.direction}{_scope(chosen)} {days.text}."
-        return _result(call, ledger, chosen, days, [line], [])
+        return answer_from(call, ledger, chosen, days, [line], [])
     row = next(r for r in ledger.rows() if r.txn_id == ids[0][0])
     lines = [f"Your largest {chosen.direction}{_scope(chosen)} {days.text} was {payment_text(row)}."]
     [(same,)] = fetch(ledger, chosen, days, "COUNT(*)", f"AND amount_paise = {row.amount_paise}")
     if int(same) > 1:
         lines.append(f"The same amount appears {same} times in that period, and this is the latest.")
-    return _result(call, ledger, chosen, days, lines, [row.amount_paise])
+    return answer_from(call, ledger, chosen, days, lines, [row.amount_paise])
 
 
 def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
@@ -202,13 +188,13 @@ def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
     days = window(ledger, call.period)
     _, count = total(ledger, chosen, days)
     if not count:
-        return _result(call, ledger, chosen, days, [f"I found no transactions{scope} {days.text}."], [])
+        return answer_from(call, ledger, chosen, days, [f"I found no transactions{scope} {days.text}."], [])
     latest = [r[0] for r in fetch(ledger, chosen, days, "txn_id", f"ORDER BY date DESC, seq DESC LIMIT {MAX_ROWS}")]
     rows = {r.txn_id: r for r in ledger.rows()}
     shown = [rows[str(i)] for i in latest]
     if count == 1:
         line = f"I found one transaction{scope} {days.text}: {payment_text(shown[0])}."
-        return _result(call, ledger, chosen, days, [line], [shown[0].amount_paise])
+        return answer_from(call, ledger, chosen, days, [line], [shown[0].amount_paise])
     sides = [
         (verb, *total(ledger, replace(chosen, direction=side), days))
         for side, verb in SIDES
@@ -223,7 +209,7 @@ def _find_transactions(call: QueryCall, ledger: Ledger) -> QueryResult:
         f"{lead}: {'; '.join(payment_text(row, with_category=False) for row in shown)}.",
     ]
     paise = [amount for _, amount in sums] + [row.amount_paise for row in shown]
-    return _result(call, ledger, chosen, days, lines, paise)
+    return answer_from(call, ledger, chosen, days, lines, paise)
 
 
 _REGISTRY: dict[QueryName, Callable[[QueryCall, Ledger], QueryResult]] = {

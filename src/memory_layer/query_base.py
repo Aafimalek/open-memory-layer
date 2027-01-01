@@ -7,7 +7,7 @@ from datetime import date
 
 from memory_layer.ledger import Store
 from memory_layer.markers import hides
-from memory_layer.models import Category, Marker, MemoryRecord, PeriodSpec, QueryName, Transaction
+from memory_layer.models import Category, Marker, MemoryRecord, PeriodSpec, QueryCall, QueryName, Transaction
 from memory_layer.money import rupees
 from memory_layer.naming import payee_name
 from memory_layer.safety import looks_like_instruction
@@ -254,3 +254,15 @@ def balance_at(ledger: Ledger, day: date) -> tuple[int, date] | None:
         (ledger.user_id, min(day, ledger.as_of).isoformat()),
     ).fetchone()
     return (row["balance_paise"], date.fromisoformat(row["date"])) if row else None
+
+
+def answer_from(
+    call: QueryCall, ledger: Ledger, chosen: Selection, days: Window, lines: list[str], paise: list[int]
+) -> QueryResult:
+    """Adds what the figure leaves out. When every matching row is forgotten there is no answer to give."""
+    forgotten = forgotten_in(ledger, chosen, days)
+    if forgotten and not total(ledger, chosen, days)[1]:
+        raise Missing(forgot_text(forgotten))
+    before = [chosen.note] if chosen.note else []
+    after = [left_out_text(forgotten)] if forgotten else []
+    return QueryResult(call.fn, (*before, *lines, *after), tuple(p / 100 for p in paise))
