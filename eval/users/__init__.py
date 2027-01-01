@@ -3,6 +3,14 @@
 from collections.abc import Callable
 
 from eval.case import Case, Deck
+from eval.users.card_holder import card_holder
+from eval.users.forgetter import forgetter
+from eval.users.home_owner import home_owner
 from eval.users.renter import renter
 
-SCENARIOS: tuple[Callable[[Case, Deck], None], ...] = (renter,)
+SCENARIOS: tuple[Callable[[Case, Deck], None], ...] = (
+    renter,
+    forgetter,
+    home_owner,
+    card_holder,
+)
