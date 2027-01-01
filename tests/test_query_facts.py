@@ -55,7 +55,7 @@ def test_recall_conflict_shows_both_sides_with_dates() -> None:
     user = told("credit_card:topaz", "closed", Status.CONFLICT, valid_from=date(2026, 8, 25))
     text = said(ask(ledger(ROWS, records=[bank, user]), QueryName.RECALL, key="credit_card:topaz"))
     assert "conflict" in text
-    assert "your bank data shows active (20 Jul 2026 to 20 Sep 2026)" in text
+    assert "your bank data still shows payments (20 Jul 2026 to 20 Sep 2026)" in text
     assert "you told me closed (from 25 Aug 2026)" in text
 
 

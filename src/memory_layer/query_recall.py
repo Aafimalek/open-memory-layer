@@ -190,6 +190,8 @@ def _side_text(ledger: Ledger, record: MemoryRecord) -> str:
     if record.type is FactType.OBSERVED:
         last = _last_payment(ledger, record)
         days = f" ({start} to {day_text(last)})" if start and last else ""
+        if split_key(record.key)[0] is Family.CREDIT_CARD:
+            return f"your bank data still shows payments{days}"
         return f"your bank data shows {value_text(record)}{days}"
     return f"you told me {value_text(record)}" + (f" (from {start})" if start else "")
 
